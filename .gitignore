@@ -69,3 +69,6 @@ src/external/
 # YOLO training outputs
 runs/
 datasets/
+
+# Jupyter autosaves
+.ipynb_checkpoints/

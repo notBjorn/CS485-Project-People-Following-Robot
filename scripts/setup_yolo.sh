@@ -8,11 +8,21 @@
 # Ubuntu 24.04 doesn't allow pip installs into the system Python, hence the venv; it
 # is made with --system-site-packages so it still sees ROS 2 (rclpy, cv_bridge).
 #
+# --notebooks also installs JupyterLab, FiftyOne and Matplotlib for the notebooks in
+# notebooks/object_detection:  ./scripts/setup_yolo.sh --notebooks
+#
 # Needs python3.12-venv:  sudo apt install python3.12-venv
 # Run again any time to update; it is safe to repeat.
 set -e
 source "$(dirname "$0")/env.sh"
-MODEL="${1:-}"
+NOTEBOOKS=false
+MODEL=""
+for arg in "$@"; do
+    case "$arg" in
+        --notebooks) NOTEBOOKS=true ;;
+        *) MODEL="$arg" ;;
+    esac
+done
 
 if ! python3 -c 'import ensurepip' 2>/dev/null; then
     echo "Python can't create virtual environments yet. Install it with:"
@@ -30,6 +40,21 @@ echo "Installing Ultralytics (first time: several minutes, ~3 GB) ..."
 # numpy<2: ROS Jazzy's cv_bridge is built against Ubuntu's NumPy 1.x and fails to
 # import next to NumPy 2. Headless OpenCV, so pip's OpenCV doesn't bring its own Qt.
 "$YOLO_VENV/bin/python" -m pip install --upgrade ultralytics "numpy<2" opencv-python-headless
+
+if $NOTEBOOKS; then
+    echo "Installing JupyterLab, FiftyOne and Matplotlib for the notebooks ..."
+    "$YOLO_VENV/bin/python" -m pip install --upgrade jupyterlab fiftyone "numpy<2"
+    # Ubuntu's Matplotlib 3.6 is too old for Jupyter's inline plots, and pip counts it
+    # as installed, so install the venv's own copy (and its kiwisolver) over it. Same for
+    # Jinja2: Ubuntu's 3.1.2 is too old for pandas' table styling.
+    "$YOLO_VENV/bin/python" -m pip install --upgrade --ignore-installed --no-deps matplotlib kiwisolver jinja2 markupsafe
+    # Ubuntu's matplotlib-3.6.3-nspkg.pth loads its own mpl_toolkits at startup, which
+    # breaks the newer Matplotlib's 3D plots. Loading the venv's copy first fixes it.
+    site="$("$YOLO_VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+    touch "$site/mpl_toolkits/__init__.py"
+    echo "import mpl_toolkits  # load the venv's copy before Ubuntu's matplotlib-3.6.3-nspkg.pth does" \
+        > "$site/00-mpl-toolkits-venv-first.pth"
+fi
 
 if [ -n "$MODEL" ]; then
     echo "Downloading $MODEL into $PROJECT_ROOT/models ..."
