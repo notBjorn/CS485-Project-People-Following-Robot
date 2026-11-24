@@ -15,6 +15,7 @@ after the world name). Scripts that work with a running sim check which robot it
 | `build.sh` | Installs missing ROS dependencies and builds the workspace, including the UWB Gazebo plugin. Run it after pulling changes that add files, nodes or maps. Warns if TIAGo's model is missing. |
 | `fetch_tiago_source.sh` | Fallback when apt/rosdep can't install TIAGo's model: clones it into `src/external/` (not committed), keeps the two TIAGo packages, and builds. |
 | `clean_build.sh` | Deletes `build/`, `install/` and `log/`, then builds from scratch. Use it when a normal build behaves as if it's out of date. |
+| `setup_yolo.sh [model]` | One-time setup for object detection: makes the `.venv-yolo` Python environment with Ultralytics and PyTorch (about 3 GB, not committed). Needs `sudo apt install python3.12-venv`. Pass a model name (e.g. `yolo26n.pt`) to also download a stock YOLO model into `models/`. |
 
 ## Opening a world
 
@@ -46,6 +47,12 @@ Each opens Gazebo with the robot (TIAGo, or the TurtleBot 4 with `robot:=turtleb
 | Script | What it does |
 |---|---|
 | `launch_follow.sh` | Starts UWB following (undocking the TurtleBot 4 first): the localizer calibrates the anchors (keep the person still for a few seconds), then the robot follows the tag wearer's path, slowing within 6 ft of them, stopping 2 ft away (from the robot's edge) and backing away if they come within 1.5 ft. It slows within 2 ft of objects in its path and stops 0.2 m from them, and if blocked for 2 s it backs up 0.3 m and skips that part of the trail. At corners and doorways it keeps to the person's path (only aiming where the LiDAR shows a clear line). If the person walks towards it, it steps out of their way. If the UWB signal is lost, or the localizer reports the estimate unreliable (`/uwb/person_uncertainty` over 0.4 m, e.g. through walls), it goes to where the person was last reliably seen and waits. Top speed 1.0 m/s on TIAGo, 0.3 m/s on the TurtleBot 4 (`max_linear:=`). Start the warehouse with `yaw:=3.14159` first. |
+
+## Object detection (YOLO)
+
+| Script | What it does |
+|---|---|
+| `launch_object_detection.sh [args]` | Runs the household-object YOLO model on the robot's camera (TIAGo's head camera or the TurtleBot 4's OAK-D, whichever is running). Boxes go to `/object_detection/detections`; view them with `ros2 run rqt_image_view rqt_image_view /object_detection/annotated_image`. Takes `confidence:=`, `model:=`, `image_topic:=`. Needs `setup_yolo.sh` once. |
 
 ## Demos
 

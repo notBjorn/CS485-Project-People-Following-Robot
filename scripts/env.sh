@@ -23,3 +23,7 @@ detect_robot() {
     elif grep -qx /dock_status <<<"$topics"; then echo turtlebot4
     fi
 }
+
+# Python environment with YOLO (Ultralytics), made by scripts/setup_yolo.sh
+export PROJECT_ROOT
+export YOLO_VENV="$PROJECT_ROOT/.venv-yolo"
