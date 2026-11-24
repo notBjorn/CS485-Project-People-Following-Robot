@@ -61,6 +61,7 @@ Each opens Gazebo with the robot (TIAGo, or the TurtleBot 4 with `robot:=turtleb
 | `demo_uwb_follow.sh [robot:=turtlebot4]` | Demo 1: the robot follows the person by UWB once round the coloured box in each of the warehouse's four rooms. Builds the workspace first, opens Gazebo and runs until Ctrl+C. |
 | `demo_uwb_two_people.sh [robot:=turtlebot4]` | Demo 2: the same in rooms 1 and 2, with a second person (no tag) crossing the target's path. Builds the workspace first. On Ctrl+C it prints who the robot was following. |
 | `demo_uwb_house.sh [robot:=turtlebot4]` | Demo 3: in `turtlebot4_house`, the robot follows the person by UWB through every room: through the bedroom door and round the bedroom, through the arch and round the dining table, through the bathroom door and round the bathroom, and back (44 m, about 3 minutes). No map needed. Builds the workspace first, opens Gazebo and runs until Ctrl+C. |
+| `demo_uwb_house_camera.sh [robot:=turtlebot4]` | Demo 3 with the camera: the same walk and UWB following as `demo_uwb_house.sh`, plus YOLO object detection on the robot's camera (TIAGo's head camera). A second window shows what the robot sees with the detected objects boxed and labelled, and the terminal lists what it sees as that changes. The camera doesn't steer the robot. Needs `setup_yolo.sh` once. |
 
 ## Mapping
 

@@ -6,6 +6,8 @@ from vision_msgs.msg import Detection2D, Detection2DArray
 from vision_msgs.msg import ObjectHypothesisWithPose
 from cv_bridge import CvBridge
 from ultralytics import YOLO
+import time
+
 import cv2
 
 
@@ -51,6 +53,10 @@ class ObjectDetectionNode(Node):
             '/object_detection/annotated_image',
             10
         )
+
+        # What the camera sees, logged when it changes (at most every 2 s)
+        self.last_seen = None
+        self.last_seen_time = 0.0
 
         self.get_logger().info(
             f'YOLO object detection started: {model_path}'
@@ -106,11 +112,26 @@ class ObjectDetectionNode(Node):
                 self.image_pub.publish(annotated_msg)
 
             self.detection_pub.publish(detection_array)
+            self.log_seen(detection_array)
 
         except Exception as error:
             self.get_logger().error(
                 f'Object detection error: {error}'
             )
+
+    def log_seen(self, detection_array):
+        counts = {}
+        for detection in detection_array.detections:
+            name = detection.results[0].hypothesis.class_id
+            counts[name] = counts.get(name, 0) + 1
+        seen = ', '.join(
+            f'{n} x{c}' if c > 1 else n for n, c in sorted(counts.items())
+        ) or 'nothing'
+        now = time.monotonic()
+        if seen != self.last_seen and now - self.last_seen_time >= 2.0:
+            self.get_logger().info(f'Sees: {seen}')
+            self.last_seen = seen
+            self.last_seen_time = now
 
 
 def main(args=None):

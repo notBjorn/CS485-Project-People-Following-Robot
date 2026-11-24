@@ -109,7 +109,8 @@ OPTIONS FOR launch_sim.sh
   world:=box_room      empty 10 m x 10 m room (default)
   world:=simple_colored_warehouse    30 m x 24 m warehouse with colored boxes
   world:=turtlebot4_house   furnished 10 m x 8 m house, 4 rooms, one person with a UWB
-                            tag (./scripts/open_turtlebot4_house.sh; demo_uwb_house.sh)
+                            tag (./scripts/open_turtlebot4_house.sh; demo_uwb_house.sh;
+                            demo_uwb_house_camera.sh adds the camera + YOLO)
   world:=person_world  25 m x 25 m walled square + one person. Move the person from
                        another terminal, either by keyboard:
                          ./scripts/launch_human_teleop.sh
