@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UWB Following System</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --panel: #ffffff;
+    --ink: #1d1d1f;
+    --muted: #5f6368;
+    --border: #c9ccd1;
+    --node: #e8f0fe;
+    --node-border: #3367d6;
+    --src: #f1f3f4;
+    --topic: #3367d6;
+    --tf: #b06000;
+    --srv: #188038;
+    --viz: #fef7e0;
+    --viz-border: #c99700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17181a;
+      --panel: #202124;
+      --ink: #e8eaed;
+      --muted: #9aa0a6;
+      --border: #4a4d52;
+      --node: #1c2b4a;
+      --node-border: #8ab4f8;
+      --src: #2a2b2e;
+      --topic: #8ab4f8;
+      --tf: #fdb863;
+      --srv: #81c995;
+      --viz: #3a3220;
+      --viz-border: #e2b93b;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17181a; --panel: #202124; --ink: #e8eaed; --muted: #9aa0a6;
+    --border: #4a4d52; --node: #1c2b4a; --node-border: #8ab4f8; --src: #2a2b2e;
+    --topic: #8ab4f8; --tf: #fdb863; --srv: #81c995; --viz: #3a3220; --viz-border: #e2b93b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12px; }
+  svg .title { font-size: 16px; font-weight: 650; }
+  svg .small { font-size: 12px; fill: var(--muted); }
+  .src  { fill: var(--src);  stroke: var(--border);      stroke-width: 1.2; }
+  .node { fill: var(--node); stroke: var(--node-border); stroke-width: 2; }
+  .viz  { fill: var(--viz);  stroke: var(--viz-border);  stroke-width: 1.2; }
+  .ctl  { fill: var(--src);  stroke: var(--srv);         stroke-width: 1.2; }
+  .a-topic { stroke: var(--topic); stroke-width: 2; fill: none; }
+  .a-tf    { stroke: var(--tf);    stroke-width: 2; fill: none; stroke-dasharray: 7 5; }
+  .a-srv   { stroke: var(--srv);   stroke-width: 2; fill: none; stroke-dasharray: 2 4; }
+  .h-topic { fill: var(--topic); } .h-tf { fill: var(--tf); } .h-srv { fill: var(--srv); }
+  .t-topic { fill: var(--topic); } .t-tf { fill: var(--tf); } .t-srv { fill: var(--srv); }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { display: inline-block; width: 30px; border-top: 2px solid; }
+  .legend .lt { border-color: var(--topic); }
+  .legend .lf { border-color: var(--tf); border-top-style: dashed; }
+  .legend .ls { border-color: var(--srv); border-top-style: dotted; }
+  .note { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+  .note code { font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UWB person following: how the pieces connect</h1>
+  <p class="sub">ROS 2 topics, TF, services and actions between the simulator, <code>uwb_localizer</code>, <code>uwb_follower</code> and the robot base.</p>
+
+  <div class="card">
+  <svg viewBox="0 0 1000 720" role="img" aria-label="System diagram of the UWB localizer and follower nodes">
+    <defs>
+      <marker id="m-topic" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h-topic" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="m-tf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h-tf" d="M0,0 L10,5 L0,10 z"/></marker>
+      <marker id="m-srv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h-srv" d="M0,0 L10,5 L0,10 z"/></marker>
+    </defs>
+
+    <!-- ===== Sources ===== -->
+    <rect class="src" x="100" y="20" width="400" height="100" rx="8"/>
+    <text class="title" x="116" y="46">Gazebo UWB plugin</text>
+    <text class="mono" x="116" y="72">/uwb_gz_simulator/distances/a{1–4}t1</text>
+    <text class="mono" x="116" y="92">/uwb_gz_simulator/distances_ground_truth/a{1–4}t1</text>
+    <text class="small" x="116" y="111">std_msgs/Float64, centimetres</text>
+
+    <rect class="src" x="560" y="20" width="340" height="100" rx="8"/>
+    <text class="title" x="576" y="46">TF tree</text>
+    <text class="mono" x="576" y="70">base_link → uwb_anchor_{1–4}</text>
+    <text class="mono" x="576" y="89">odom → base_link</text>
+    <text class="mono" x="576" y="108">base_link → LiDAR frame</text>
+
+    <!-- ===== uwb_localizer ===== -->
+    <rect class="node" x="300" y="200" width="400" height="90" rx="10"/>
+    <text class="title" x="500" y="232" text-anchor="middle">uwb_localizer</text>
+    <text class="small" x="500" y="254" text-anchor="middle">EKF on the person [x, y, vx, vy] in odom · 30 Hz</text>
+    <text class="small" x="500" y="273" text-anchor="middle">calibration · 3σ gating · uncertainty estimate</text>
+
+    <!-- sources -> localizer -->
+    <path class="a-topic" d="M400 120 V198" marker-end="url(#m-topic)"/>
+    <text class="small t-topic" x="410" y="158">ranges</text>
+    <path class="a-tf" d="M650 120 V198" marker-end="url(#m-tf)"/>
+    <text class="small t-tf" x="640" y="176" text-anchor="end">anchor positions, robot pose</text>
+
+    <!-- calibrate service -->
+    <rect class="ctl" x="30" y="212" width="220" height="66" rx="8"/>
+    <text class="small" x="44" y="234">service</text>
+    <text class="mono" x="44" y="252">/uwb_localizer/calibrate</text>
+    <text class="small" x="44" y="270">std_srvs/Trigger</text>
+    <path class="a-srv" d="M250 245 H298" marker-end="url(#m-srv)"/>
+
+    <!-- ===== RViz ===== -->
+    <rect class="viz" x="30" y="312" width="220" height="104" rx="8"/>
+    <text class="title" x="44" y="336">RViz</text>
+    <text class="mono" x="44" y="356">/uwb/person_marker</text>
+    <text class="mono" x="44" y="373">/uwb/person_truth</text>
+    <text class="mono" x="44" y="390">/uwb/person</text>
+    <text class="mono" x="44" y="407">/uwb/trail</text>
+    <path class="a-topic" d="M300 282 L252 330" marker-end="url(#m-topic)"/>
+    <path class="a-topic" d="M300 432 L252 400" marker-end="url(#m-topic)"/>
+
+    <!-- localizer -> follower -->
+    <path class="a-topic" d="M500 290 V418" marker-end="url(#m-topic)"/>
+    <text class="mono t-topic" x="512" y="320">/uwb/person_odom</text>
+    <text class="small" x="512" y="335">geometry_msgs/PointStamped</text>
+    <text class="mono t-topic" x="512" y="356">/uwb/person_velocity</text>
+    <text class="small" x="512" y="371">geometry_msgs/Vector3Stamped</text>
+    <text class="mono t-topic" x="512" y="392">/uwb/person_uncertainty</text>
+    <text class="small" x="512" y="407">std_msgs/Float64, metres</text>
+
+    <!-- ===== uwb_follower ===== -->
+    <rect class="node" x="300" y="420" width="400" height="100" rx="10"/>
+    <text class="title" x="500" y="452" text-anchor="middle">uwb_follower</text>
+    <text class="small" x="500" y="474" text-anchor="middle">breadcrumb trail · line-of-sight steering · 20 Hz</text>
+    <text class="small" x="500" y="493" text-anchor="middle">obstacle &amp; person speed caps · step aside · back away</text>
+    <text class="small" x="500" y="510" text-anchor="middle">ignores estimates while uncertainty &gt; 0.4 m</text>
+
+    <!-- TF -> follower -->
+    <path class="a-tf" d="M820 120 V440 H702" marker-end="url(#m-tf)"/>
+    <text class="small t-tf" x="830" y="300">robot pose,</text>
+    <text class="small t-tf" x="830" y="316">LiDAR mount</text>
+
+    <!-- LiDAR -> follower -->
+    <rect class="src" x="760" y="468" width="210" height="62" rx="8"/>
+    <text class="title" x="776" y="492">LiDAR</text>
+    <text class="mono" x="776" y="514">/scan  LaserScan</text>
+    <path class="a-topic" d="M760 500 H702" marker-end="url(#m-topic)"/>
+
+    <!-- follower controls -->
+    <rect class="ctl" x="30" y="446" width="220" height="140" rx="8"/>
+    <text class="small" x="44" y="468">services</text>
+    <text class="mono" x="44" y="486">~/enable</text>
+    <text class="small" x="44" y="502">std_srvs/SetBool</text>
+    <text class="mono" x="44" y="522">~/clear_trail</text>
+    <text class="small" x="44" y="538">std_srvs/Trigger</text>
+    <text class="small" x="44" y="560">action</text>
+    <text class="mono" x="100" y="560">~/follow_person</text>
+    <text class="small" x="44" y="577">FollowPerson (goal, feedback, result)</text>
+    <path class="a-srv" d="M250 480 H298" marker-end="url(#m-srv)"/>
+
+    <!-- follower -> base -->
+    <path class="a-topic" d="M500 520 V618" marker-end="url(#m-topic)"/>
+    <text class="mono t-topic" x="512" y="566">/cmd_vel</text>
+    <text class="small" x="512" y="582">geometry_msgs/TwistStamped</text>
+
+    <rect class="src" x="300" y="620" width="400" height="70" rx="8"/>
+    <text class="title" x="500" y="650" text-anchor="middle">Robot base controller</text>
+    <text class="small" x="500" y="672" text-anchor="middle">TurtleBot 4 or TIAGo</text>
+  </svg>
+  </div>
+
+  <div class="legend">
+    <span><i class="lt"></i>topic</span>
+    <span><i class="lf"></i>TF lookup</span>
+    <span><i class="ls"></i>service / action</span>
+  </div>
+
+  <p class="note">Each cycle the localizer publishes <code>/uwb/person_uncertainty</code> first. The follower holds each position until its uncertainty arrives, so it never drops a breadcrumb or steers from an estimate it hasn't checked. Follower service and action names are under <code>/uwb_follower/</code>.</p>
+</main>
+</body>
+</html>
