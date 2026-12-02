@@ -22,7 +22,8 @@ the trail, staying follow_distance behind the person (measured along the trail).
       (robot_radius_m from its centre) to the tag on the person's back:
           beyond 6 ft (person_slow_m, 1.83 m)  up to max_linear
           6 ft -> 2 ft                         the cap falls in proportion to 0
-          2 ft (person_stop_m, 0.61 m)         no forward motion; it only turns
+          2 ft (person_stop_m, 0.61 m)         no forward motion; it only turns,
+                                               and reverses if they come closer (below)
       follow_distance (along the trail, robot centre to tag) is raised to at least
       robot_radius_m + person_stop_m, so it also stops 2 ft away; over the last
       slow_zone_m + braking_m of the trail it eases in further, to creep_speed.
@@ -45,16 +46,25 @@ the trail, staying follow_distance behind the person (measured along the trail).
       walked past (or are 2.5 m away, or yield_timeout_s), planning again if they turn
       towards it again (at most every 1.5 s, keeping its side), then follows again. With
       no room at all, or once they're within person_backup_m, it backs away (below).
-    - Backing away: the robot reverses (up to backup_speed, turning to face the
-      person) when the person comes within person_backup_m (1.5 ft) of its edge, or
-      when the LiDAR sees something closer than obstacle_stop_m ahead while the
+    - Backing away, to keep its 2 ft radius: the robot reverses (turning to face the
+      person) when the person comes within person_backup_m (0.55 m, just inside 2 ft:
+      the gap is a dead band so the estimate's wobble doesn't set it off) of its edge,
+      or when the LiDAR sees something closer than obstacle_stop_m ahead while the
       person is within person_stop_m + resume_margin_m (2.5 ft: so it is most likely
-      them, not a wall). It stops reversing once it is person_stop_m (2 ft) from them
-      and clear ahead, then waits until they are resume_margin_m further away before
-      following again, so it doesn't edge back in. It won't reverse into anything the
-      LiDAR sees within obstacle_stop_m behind it, slowing as it gets near. If the
-      LiDAR can't see straight back, it reverses at most blind_backup_m before it next
-      drives forward.
+      them, not a wall). It reverses as fast as they close in (their UWB velocity
+      towards it) plus 1 m/s per m inside 2 ft, up to backup_speed, so it keeps the
+      radius rather than letting them reach it. It stops reversing once it is
+      person_stop_m (2 ft) from them and clear ahead, then waits until they are
+      resume_margin_m further away before following again, so it doesn't edge back
+      in; if they come closer again meanwhile, it reverses again. It won't reverse
+      into anything the LiDAR sees within obstacle_stop_m behind it, slowing as it
+      gets near. If the LiDAR can't see straight back, it reverses at most
+      blind_backup_m before it next drives forward. If it can't reverse any further
+      (something behind, or that limit) and the person is still too close, it turns
+      out of their way instead: the same as stepping aside (it turns and drives
+      forwards, where the LiDAR can see, to whichever side of their path is clear),
+      once each time it starts backing away; only with no room there either does it
+      stay put.
     - Curves: while the robot turns as it drives, the LiDAR is also checked along the
       arc it is driving (from its last command), so a wall coming in from the side
       counts as soon as the robot is heading into it.
@@ -155,8 +165,9 @@ SETTINGS = [
      "m from the robot's edge: slow down nearer the person than this (6 ft)"),
     ('person_stop_m', 'person_stop', 0.61, 0.2, 3.0,
      "m from the robot's edge: no closer to the person than this (2 ft)"),
-    ('person_backup_m', 'person_backup', 0.45, 0.1, 2.0,
-     "m from the robot's edge: back away if the person comes this close (1.5 ft)"),
+    ('person_backup_m', 'person_backup', 0.55, 0.1, 2.0,
+     "m from the robot's edge: reverse if the person comes this close, back out to "
+     "person_stop_m (just inside 2 ft; below person_stop_m)"),
     ('resume_margin_m', 'resume_margin', 0.15, 0.0, 1.0,
      'm: after backing away, wait until the person is this much further off'),
     ('slow_zone_m', 'slow_zone', 0.5, 0.0, 2.0, 'm of trail to creep over at the end'),
@@ -259,6 +270,7 @@ class UwbFollower(Node):
         self.rear_visible = False    # whether the LiDAR's field of view includes straight back
         self.backing = False
         self.backed = 0.0            # m reversed since the robot last drove forward
+        self.turned_out = False      # tried turning out of the way since backing began
         self.holding = False         # backed away; waiting for the person to move off
         self.scan_time = None        # when the clearances were measured
         self.scan_pose = None        # (x, y, yaw) of the LiDAR frame in base_link
@@ -675,7 +687,7 @@ class UwbFollower(Node):
         if not self.lost:
             if self.step_aside((rx, ry, ryaw), front, gap):
                 return
-            if self.back_away(gap, face, front, rear):
+            if self.back_away((rx, ry), gap, face, front, rear):
                 return
         if self.holding:
             if gap < self.person_stop + self.resume_margin:
@@ -888,7 +900,8 @@ class UwbFollower(Node):
         this step."""
         x, y, yaw = pose
         now = self.now_s()
-        if gap < self.person_backup:
+        turning_out = self.aside is not None and self.aside.get('turn_out')
+        if gap < self.person_backup and not turning_out:
             # Already this close: no time to turn and drive; reversing (backing away) is
             # immediate.
             if self.aside is not None:
@@ -899,7 +912,7 @@ class UwbFollower(Node):
         in_way = rel is not None and 0.0 < rel[0] < self.yield_ahead and \
             abs(rel[1]) < self.yield_lateral
         a = self.aside
-        if a is not None and in_way and now - a['planned'] > 1.5:
+        if a is not None and in_way and now - a['planned'] > 1.5 and not turning_out:
             # They've turned well away from the line they were on and are coming at the
             # robot again: plan again (at most every 1.5 s, keeping its side if it can).
             ux, uy = a['u']
@@ -961,10 +974,46 @@ class UwbFollower(Node):
         speed = min(top, self.max_linear, self.obstacle_cap(front),
                     self.braking_cap(front - self.obstacle_stop))
         self.log_state('Getting out of the way', 'aside')
-        self.publish(speed * max(0.0, math.cos(error)), angular)
+        linear = speed * max(0.0, math.cos(error))
+        if linear > 0.0:
+            self.backed = 0.0                           # it drove forward: may reverse again
+        self.publish(linear, angular)
         return True
 
-    def back_away(self, gap, face, front, rear):
+    def turn_out_of_way(self, xy, why):
+        """The robot has reversed as far as it safely can (something behind, or the
+        LiDAR can't see behind) and the person is still too close: turn and drive forwards,
+        where the LiDAR can see, out of their path (stepping aside, above). True if there
+        is room. Tried once each time it starts backing away."""
+        if self.turned_out:
+            return False
+        self.turned_out = True
+        rel = self.in_the_way(xy)
+        if rel is not None and rel[0] > 0.0:
+            lateral, u = rel[1], rel[2]                 # off the line they're walking
+        else:
+            # Not walking at it: get off the line from them to the robot.
+            dx, dy = xy[0] - self.person[0], xy[1] - self.person[1]
+            d = math.hypot(dx, dy)
+            if d < 1e-6:
+                return False
+            lateral, u = 0.0, (dx / d, dy / d)
+        plan = self.plan_aside(xy, lateral, u)
+        self.prefer_side = None
+        if plan is None:
+            self.get_logger().info(f'{why}; no room to turn out of the way either')
+            return False
+        now = self.now_s()
+        plan.update(u=u, start=xy, since=now, planned=now, turn_out=True)
+        self.aside = plan
+        self.backing = self.holding = False
+        where = ('ahead along their path' if plan['mode'] == 'ahead' else
+                 f"to the {'left' if plan['side'] > 0 else 'right'} of their path")
+        self.get_logger().info(f'{why}; turning out of the person\'s way, {where}')
+        self.publish(0.0, 0.0)
+        return True
+
+    def back_away(self, xy, gap, face, front, rear):
         """Reverse away from a person who is too close; True if it handled this step."""
         # Something touching-close ahead with the person this near is most likely them.
         person_near = gap < self.person_stop + self.resume_margin
@@ -973,6 +1022,7 @@ class UwbFollower(Node):
             if gap >= self.person_backup and not crowded:
                 return False
             self.backing = True
+            self.turned_out = False
             self.get_logger().info(
                 f'Person {gap:.2f} m away, something {front:.2f} m ahead; backing away')
         # Keep going until 2 ft from the person and a little clear ahead.
@@ -987,15 +1037,28 @@ class UwbFollower(Node):
         # Slow down near anything behind (0.1 m/s at 0.1 m short of obstacle_stop_m) and
         # stop once that is under 2 cm/s.
         if rear - self.obstacle_stop < 0.02:
+            if self.turn_out_of_way(xy, f'Something {rear:.2f} m behind'):
+                return True
             self.log_state(f'Something {rear:.2f} m behind; can\'t back away', 'blocked')
             self.publish(0.0, face)
             return True
         if not self.rear_visible and self.backed >= self.blind_backup:
+            if self.turn_out_of_way(
+                    xy, f"The LiDAR can't see behind; backed {self.backed:.2f} m"):
+                return True
             self.log_state(f"The LiDAR can't see behind; backed {self.backed:.2f} m, "
                            'not reversing further', 'blocked')
             self.publish(0.0, face)
             return True
-        speed = min(clamp(short + 0.05, 0.05, self.backup_speed), rear - self.obstacle_stop)
+        # As fast as the person closes in (their velocity towards the robot; less if
+        # they're already moving off), plus 1 m/s per m short of 2 ft, so the robot keeps
+        # its radius instead of being caught.
+        dx, dy = xy[0] - self.person[0], xy[1] - self.person[1]
+        d = math.hypot(dx, dy)
+        closing = ((self.person_velocity[0] * dx + self.person_velocity[1] * dy) / d
+                   if d > 1e-6 else 0.0)
+        speed = min(clamp(closing + short + 0.05, 0.05, self.backup_speed),
+                    rear - self.obstacle_stop)
         self.log_state('Backing away from the person', 'backing')
         self.publish(-speed, face)
         return True
