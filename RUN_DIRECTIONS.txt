@@ -108,9 +108,12 @@ OPTIONS FOR launch_sim.sh
   robot:=turtlebot4    TurtleBot 4
   world:=box_room      empty 10 m x 10 m room (default)
   world:=simple_colored_warehouse    30 m x 24 m warehouse with colored boxes
-  world:=turtlebot4_house   furnished 10 m x 8 m house, 4 rooms, one person with a UWB
-                            tag (./scripts/open_turtlebot4_house.sh; demo_uwb_house.sh;
+  world:=turtlebot4_house   furnished house, 5 rooms (with a kitchen), small objects that
+                            can be pushed, one person with a UWB tag
+                            (./scripts/open_turtlebot4_house.sh; demo_uwb_house.sh;
                             demo_uwb_house_camera.sh adds the camera + YOLO)
+  world:=turtlebot4_house_step_adjust   the same with a 1 ms physics step (3 ms above),
+                            if the small objects jitter; slower
   world:=person_world  25 m x 25 m walled square + one person. Move the person from
                        another terminal, either by keyboard:
                          ./scripts/launch_human_teleop.sh

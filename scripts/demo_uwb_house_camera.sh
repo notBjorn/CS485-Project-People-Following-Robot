@@ -37,7 +37,7 @@ DEMO_PIDS+=($!)
 
 demo_start_follower
 
-echo "The person starts walking through the four rooms."
+echo "The person starts walking through the five rooms."
 "$SCRIPTS/launch_human_waypoints.sh" house > "$LOGS/walk.log" 2>&1 &
 DEMO_PIDS+=($!)
 demo_watch "$LOGS/walk.log" "$LOGS/detection.log"

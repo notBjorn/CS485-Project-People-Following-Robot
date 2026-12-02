@@ -7,7 +7,7 @@
 #                                       each coloured box: human_waypoints_warehouse_boxes.yaml
 #   ./scripts/launch_human_waypoints.sh two_rooms   simple_colored_warehouse, rooms 1-2 and
 #                                       into room 3: human_waypoints_two_rooms.yaml
-#   ./scripts/launch_human_waypoints.sh house       turtlebot4_house, through all four rooms:
+#   ./scripts/launch_human_waypoints.sh house       turtlebot4_house, through all five rooms:
 #                                       human_waypoints_house.yaml
 #   ./scripts/launch_human_waypoints.sh person:=human2 params_file:=...   another person
 #                                       (added with ./scripts/spawn_person.sh)

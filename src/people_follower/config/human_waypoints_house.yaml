@@ -1,28 +1,31 @@
-# Waypoints for the person in turtlebot4_house: one lap through all four rooms
+# Waypoints for the person in turtlebot4_house: one lap through all five rooms
 # (scripts/launch_human_waypoints.sh house, used by demo_uwb_house.sh).
 #
-# House interior 10 x 8 m (world coordinates). Doorways are 0.9 m wide, so the route
-# goes straight through the middle of each one. The bedroom and the bathroom each have
-# one door: the person walks a loop inside and leaves the way they came in, so they
-# never turn back into a robot following behind them.
+# World coordinates. The house is 10 x 8 m, plus the 4 x 4 m kitchen east of the dining
+# room. The bedroom and bathroom doors are 0.9 m wide and the kitchen door 1.2 m, so the
+# route goes straight through the middle of each one. The bedroom, bathroom and kitchen
+# each have one door: the person walks a loop inside and leaves the way they came in, so
+# they never turn back into a robot following behind them.
 #
-#   y=6 +-----------------------------------+-------------------+
-#       | dresser   (-0.1,5)<----(1.7,5)    |  (6.35,5.2)->(7.3,5.2)
-#       |   BEDROOM    |   [ bed ]   ^      |      ^  BATH  |  [tub]
-#       |          (-0.1,3.1)      (1.7,3.3)|  (6.35,3.5) (7.3,3.6)
-#       |              \--->(1.05,2.9)/     |        (7.05,2.9)
-#   y=2 +-------------------| door |--------+------| door |-----+
-#       |   (0.3,1.47)->(1.05,1.47)->(2.7,1.47)  <-(4.2,1.45)<-(7.05,1.45)<-(8,1.45)
-#       |  [TV]   start    [couch]    |        arch   [table +    |   ^
-#       |         (0,1)               (2.7,0) <--> (4.2,0) chairs] |   |
-#       |  robot (0,-1.2)                 |        |                   |
-#       |  (0,-1.5)<-----------------(2.7,-1.5)   (4.2,-1.5)------->(8,-1.5)
-#  y=-2 +---------- LIVING ---------------+----------- DINING -----------+
-#      x=-1.4                            x=3.6                         x=8.6
+#   y=6 +-----------------------------------+--------------------+
+#       | dresser   (-0.1,5)<----(1.7,5)    |[toilet]     [tub]  |
+#       |   BEDROOM    |   [ bed ]   ^      | (6.15,4.5)->(7.4,4.5)
+#       |          (-0.1,3.1)      (1.7,3.3)|    ^  BATH     |   |
+#       |              \--->(1.05,2.9)/     | (6.15,3.4) (7.4,3.4)
+#       |                                   |        (7.05,2.9)  |
+#   y=2 +-------------------| door |--------+------| door |------+----------------------+
+#       |   (0.3,1.47)->(1.05,1.47)->(2.7,1.47)  <-(4.2,1.45)<-(7.05,1.45)<-.          [fridge]
+#       |  [TV]   start    [couch]    |        arch   [table +    (8,1.2)->(9.4,1.2)->(11.3,1.2)
+#       |         (0,1)               (2.7,0) <--> (4.2,0) chairs]   ^  door   ^ KITCHEN |    |
+#       |  robot (0,-1.2)                 |        |                 |         |         v    |
+#       |  (0,-1.5)<-----------------(2.7,-1.5)   (4.2,-1.5)----->(8,-1.5)  (9.4,-0.8)<-(11.3,-0.8)
+#  y=-2 +---------- LIVING ---------------+----------- DINING -----------+---[counters]---------+
+#      x=-1.4                            x=3.6                         x=8.6                  x=12.75
 #
-# Every leg is at least 0.45 m from walls and furniture (the door frames are 0.45 m
-# from the doorway's centre line). The lap is 44 m: about 3 min at 0.3 m/s with the
-# pauses, ending in the living room near where the robot started.
+# Every leg is at least 0.45 m from walls and furniture, measured from the person's
+# centre (the 0.9 m door frames are 0.45 m from the doorway's centre line). In the
+# bathroom the loop stays south of the toilet. The lap is 54 m: about 3.5 min at
+# 0.3 m/s with the pauses, ending in the living room near where the robot started.
 human_waypoints:
   ros__parameters:
     # The person starts at (0, 1) facing north (turtlebot4_house.sdf).
@@ -35,10 +38,14 @@ human_waypoints:
        2.7,  1.47,   2.7,  0.0,   # round the east end of the couch
        4.2,  0.0,                 # east through the arch into the dining room
        4.2, -1.5,    8.0, -1.5,   # dining room: south of the table
-       8.0,  1.45,   7.05, 1.45,  #   and up its east side
+       8.0,  1.2,                 #   and up its east side
+       9.4,  1.2,                 # east through the kitchen door
+      11.3,  1.2,   11.3, -0.8,   # kitchen: a loop clear of the fridge and counters
+       9.4, -0.8,    9.4,  1.2,
+       7.05, 1.45,                # back out through the kitchen door
        7.05, 2.9,                 # north through the bathroom door
-       6.35, 3.5,    6.35, 5.2,   # bathroom: a loop, clear of the tub
-       7.3,  5.2,    7.3,  3.6,
+       6.15, 3.4,    6.15, 4.5,   # bathroom: a loop south of the toilet, clear of the tub
+       7.4,  4.5,    7.4,  3.4,
        7.05, 2.9,    7.05, 1.45,  # back out through the bathroom door
        4.2,  1.45,   4.2,  0.0,   # dining room: north of the table
        2.7,  0.0,                 # west through the arch

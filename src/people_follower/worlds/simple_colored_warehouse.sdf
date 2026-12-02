@@ -476,11 +476,15 @@
             <izz>2.48</izz>
           </inertia>
         </inertial>
-        <!-- dartsim can't build mesh collisions, so collide as a cylinder
-             (lifted 1 cm off the floor so it slides without friction) -->
+        <!-- dartsim can't build mesh collisions, so collide as a box fitted to the
+             mesh: back at x = -0.07 (where the tag is clipped), chest at +0.20, arms
+             +-0.26 (lifted 1 cm off the floor so it slides without friction). A box, not
+             a cylinder, because the UWB plugin intersects box collisions exactly and
+             treats any other shape as its bounding box, which would wrap round the tag
+             and count the body as blocking the robot behind. -->
         <collision name='body'>
-          <pose>0 0 0.91 0 0 0</pose>
-          <geometry><cylinder><radius>0.25</radius><length>1.8</length></cylinder></geometry>
+          <pose>0.065 0 0.91 0 0 0</pose>
+          <geometry><box><size>0.27 0.52 1.8</size></box></geometry>
         </collision>
         <!-- Mesh from Fuel model OpenRobotics/Standing person (cached in ~/.gz/fuel).
              The mesh faces -y, so yaw 90 deg turns it to face the model's +x. -->
@@ -493,11 +497,13 @@
           </geometry>
         </visual>
       </link>
-      <!-- UWB tag 1, worn on the back at waist height, so a robot following behind
-           has line of sight to it. No collision, so it doesn't change how the person
-           moves or what the LiDAR sees. -->
+      <!-- UWB tag 1, clipped to the back of the waistband (1.0 m up, against the
+           jeans: the mesh's back is at x = -0.07 there), so a robot following behind
+           has line of sight to it and the body blocks it when the person faces the
+           robot, like a real worn tag. No collision, so it doesn't change how the
+           person moves or what the LiDAR sees. -->
       <link name='uwb_tag_1'>
-        <pose>-0.27 0 1.0 0 0 0</pose>
+        <pose>-0.09 0 1.0 0 0 0</pose>
         <gravity>false</gravity>
         <inertial>
           <mass>0.05</mass>
