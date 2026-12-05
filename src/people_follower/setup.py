@@ -35,6 +35,7 @@ setup(
             'auto_explorer = people_follower.auto_explorer:main',
             'tiago_base_relay = people_follower.tiago_base_relay:main',
             'object_detection = people_follower.object_detection_node:main',
+            'errand_runner = people_follower.errand_runner:main',
         ],
     },
 )

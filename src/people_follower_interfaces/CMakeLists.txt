@@ -9,6 +9,7 @@ find_package(geometry_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/FollowPerson.action"
   "action/ExploreMap.action"
+  "action/GoToPlace.action"
   DEPENDENCIES action_msgs geometry_msgs
 )
 

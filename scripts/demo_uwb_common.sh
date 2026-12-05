@@ -89,6 +89,6 @@ demo_watch() {
     echo "Demo running. Watch Gazebo; events below. Ctrl+C to stop."
     echo
     tail -n 0 -F "$LOGS/follow.log" "$@" 2>/dev/null | sed -u 's/\x1b\[[0-9;]*m//g' \
-        | grep --line-buffered -E '\[(uwb_localizer|uwb_follower|human_waypoints|human2_waypoints|object_detection_node)\]|^\[[0-9]+ s\]' \
+        | grep --line-buffered -E '\[(uwb_localizer|uwb_follower|human_waypoints|human2_waypoints|object_detection_node|errand_runner)\]|^\[[0-9]+ s\]' \
         | sed -u -E 's/^\[[a-z0-9_]+-[0-9]+\] \[[A-Z]+\] \[[0-9.]+\] \[([a-z0-9_]+)\]: /  \1: /'
 }
