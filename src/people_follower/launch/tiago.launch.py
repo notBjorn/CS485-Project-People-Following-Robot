@@ -22,6 +22,12 @@ spawns that robot into one of our worlds instead of the EasyNav small house:
     so the scripts and nodes see the same topics as on the TurtleBot 4.
   - SLAM (slam_toolbox), AMCL and Nav2 use their stock Jazzy parameter files
     with config/tiago/*_overrides.yaml merged on top.
+  - With Nav2 on a map, Nav2's KeepoutFilter marks a keepout mask in both costmaps,
+    served by person_keepout (with costmap_filter_info_server). It holds the map's
+    keepout mask if it has one next to it (maps/<map>_keepout.yaml, from
+    scripts/world_to_map.py --keepout: things the base lidar can't see, such as table
+    tops, which SLAM never puts on the map), and a no-go circle round the person where
+    UWB puts them, so errands don't squeeze past them.
 
     ros2 launch people_follower sim.launch.py                          # box_room
     ros2 launch people_follower sim.launch.py world:=person_world
@@ -123,13 +129,16 @@ def set_in_every_node(params, values):
             set_in_every_node(value, values)
 
 
-def merged_params(base_file, overrides_file, out_dir, name, every_node=None):
-    """Write base_file with overrides_file merged on top; return the new path."""
+def merged_params(base_file, overrides_file, out_dir, name, every_node=None, extra=None):
+    """Write base_file with overrides_file, then extra (a dict), merged on top; return
+    the new path."""
     with open(base_file) as f:
         params = yaml.safe_load(f) or {}
     if overrides_file and os.path.isfile(overrides_file):
         with open(overrides_file) as f:
             deep_merge(params, yaml.safe_load(f) or {})
+    if extra:
+        deep_merge(params, extra)
     if every_node:
         set_in_every_node(params, every_node)
     out = os.path.join(out_dir, name)
@@ -245,6 +254,50 @@ def find_map(context, world):
             'No map found for this world. Build one with slam:=true and scripts/save_map.sh, '
             'or pass map:=/path/to/map.yaml')
     return map_yaml
+
+
+def find_keepout(map_yaml):
+    """The keepout mask next to a map (<map>_keepout.yaml), or None."""
+    mask = os.path.splitext(map_yaml)[0] + '_keepout.yaml'
+    return mask if os.path.isfile(mask) else None
+
+
+def keepout_params():
+    """Nav2's KeepoutFilter in both costmaps, fed by keepout_nodes(). Filters are applied
+    after the inflation layer, so the mask itself must already include the robot's radius
+    (world_to_map.py --keepout grows each box by it)."""
+    def costmap():
+        # A new dict for each costmap: yaml.safe_dump writes a dict used twice as a YAML
+        # alias, which ROS's parameter file parser may not read
+        return {'ros__parameters': {
+            'filters': ['keepout_filter'],
+            'keepout_filter': {'plugin': 'nav2_costmap_2d::KeepoutFilter', 'enabled': True,
+                               'filter_info_topic': '/costmap_filter_info'}}}
+    return {'global_costmap': {'global_costmap': costmap()},
+            'local_costmap': {'local_costmap': costmap()}}
+
+
+def keepout_nodes(mask_yaml, map_yaml):
+    """Serve the keepout mask on /keepout_filter_mask: person_keepout publishes the map's
+    keepout mask (mask_yaml; None: none, all free, sized from map_yaml) with the person's
+    no-go circle added. costmap_filter_info_server tells the costmaps' KeepoutFilter on
+    /costmap_filter_info where the mask is."""
+    common = {'use_sim_time': True}
+    return [
+        Node(package='people_follower', executable='person_keepout', name='person_keepout',
+             output='screen',
+             parameters=[{**common, 'mask_yaml': mask_yaml or '', 'map_yaml': map_yaml}]),
+        Node(package='nav2_map_server', executable='costmap_filter_info_server',
+             name='keepout_filter_info_server', output='screen',
+             parameters=[{**common, 'type': 0,   # 0 = keepout
+                          'filter_info_topic': '/costmap_filter_info',
+                          'mask_topic': '/keepout_filter_mask',
+                          'base': 0.0, 'multiplier': 1.0}]),
+        Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+             name='lifecycle_manager_keepout', output='screen',
+             parameters=[{**common, 'autostart': True,
+                          'node_names': ['keepout_filter_info_server']}]),
+    ]
 
 
 def launch_setup(context):
@@ -365,15 +418,24 @@ def launch_setup(context):
             launch_arguments=[('slam_params_file', slam_params), ('use_sim_time', 'true')]))
 
     if localization or nav2:
+        map_yaml = find_map(context, world) if localization else None
+        # The keepout filter runs with Nav2 on any map: for the person's no-go circle, and
+        # the map's own keepout mask if it has one
+        filtered = bool(map_yaml and nav2)
+        keepout = find_keepout(map_yaml) if filtered else None
         nav2_params = merged_params(
             os.path.join(pkg_nav2_bringup, 'params', 'nav2_params.yaml'),
             os.path.join(tiago_config, 'nav2_overrides.yaml'), out_dir, 'nav2.yaml',
-            every_node={'use_sim_time': True, 'enable_stamped_cmd_vel': True})
+            every_node={'use_sim_time': True, 'enable_stamped_cmd_vel': True},
+            extra=keepout_params() if filtered else None)
+        if filtered:
+            actions.append(LogInfo(msg=f'Keepout mask: {keepout or "none"}, plus the person'))
+            actions.extend(keepout_nodes(keepout, map_yaml))
         if localization:
             actions.append(IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(
                     pkg_nav2_bringup, 'launch', 'localization_launch.py')),
-                launch_arguments=[('map', find_map(context, world)), ('params_file', nav2_params),
+                launch_arguments=[('map', map_yaml), ('params_file', nav2_params),
                                   ('use_sim_time', 'true'), ('autostart', 'true')]))
         if nav2:
             actions.append(IncludeLaunchDescription(

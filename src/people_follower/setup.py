@@ -36,6 +36,8 @@ setup(
             'tiago_base_relay = people_follower.tiago_base_relay:main',
             'object_detection = people_follower.object_detection_node:main',
             'errand_runner = people_follower.errand_runner:main',
+            'map_tour = people_follower.map_tour:main',
+            'person_keepout = people_follower.person_keepout:main',
         ],
     },
 )

@@ -26,6 +26,7 @@ where the robot saw an object can move it there.
 """
 
 from dataclasses import dataclass, field
+from pathlib import Path
 import heapq
 import math
 import xml.etree.ElementTree as ET
@@ -214,6 +215,15 @@ def segment_box_distance(a, b, box):
                + [_point_segment_distance(c, a, b) for c in corners])
 
 
+def point_box_distance(p, box):
+    """Distance from point p to the box's footprint (0 inside)."""
+    # In the box's own frame it is axis-aligned: the distance is how far p is past each side
+    c, s = math.cos(box.yaw), math.sin(box.yaw)
+    dx, dy = p[0] - box.cx, p[1] - box.cy
+    return math.hypot(max(abs(dx * c + dy * s) - box.hx, 0.0),
+                      max(abs(-dx * s + dy * c) - box.hy, 0.0))
+
+
 def clearance(a, b, boxes):
     """Shortest distance from the segment a-b to any box (inf with no boxes)."""
     return min((segment_box_distance(a, b, box) for box in boxes), default=math.inf)
@@ -282,3 +292,59 @@ class RoadMap:
         while previous[names[-1]] is not None:
             names.append(previous[names[-1]])
         return [self.points[name] for name in reversed(names)]
+
+
+
+def load_map_grid(yaml_path, occupied_only=False):
+    """Read a Nav2 map file (yaml + binary pgm) as nav2's map_server would in trinary mode.
+
+    Returns (grid, resolution, origin_x, origin_y): grid is a bool numpy array with row 0
+    at the lowest y, as in a nav_msgs/OccupancyGrid. It is True wherever the cell isn't
+    free (occupied or unknown), or with occupied_only, only where it is occupied.
+    """
+    import numpy as np
+    import yaml
+    yaml_path = Path(yaml_path)
+    meta = yaml.safe_load(yaml_path.read_text())
+    data = (yaml_path.parent / meta['image']).read_bytes()
+    # Binary PGM header: P5, width, height, maxval, split by whitespace, '#' comment lines
+    fields, pos = [], 0
+    while len(fields) < 4:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        if data[pos:pos + 1] == b'#':
+            pos = data.index(b'\n', pos) + 1
+            continue
+        end = pos
+        while not data[end:end + 1].isspace():
+            end += 1
+        fields.append(data[pos:end])
+        pos = end
+    if fields[0] != b'P5':
+        raise ValueError(f'{yaml_path}: only binary PGM maps are supported')
+    pos += 1   # exactly one whitespace byte between maxval and the pixels
+    width, height = int(fields[1]), int(fields[2])
+    pixels = np.frombuffer(data, np.uint8, width * height, pos).reshape(height, width)
+    occupancy = (255 - pixels.astype(float)) / 255.0
+    if meta.get('negate', 0):
+        occupancy = 1.0 - occupancy
+    grid = occupancy > meta['occupied_thresh'] if occupied_only else ~(occupancy < meta['free_thresh'])
+    # PGM row 0 is the top of the image (highest y); OccupancyGrid row 0 is the lowest y
+    return np.flipud(grid), meta['resolution'], meta['origin'][0], meta['origin'][1]
+
+
+def map_alignment(yaml_path, boxes, tolerance=0.1):
+    """How well a map lines up with a world: the share (0..1) of the map's occupied cells
+    whose centre is within tolerance (m) of one of boxes (the world's lidar-height boxes),
+    and how many occupied cells there are. A map whose rooms are rotated or doubled
+    scores low; a good SLAM map scores above 0.9 (furniture drawn bigger than its
+    collision box costs a little)."""
+    import numpy as np
+    occupied, res, ox, oy = load_map_grid(yaml_path, occupied_only=True)
+    rows, cols = np.nonzero(occupied)
+    if rows.size == 0:
+        return 0.0, 0
+    near = sum(
+        min(point_box_distance((ox + (c + 0.5) * res, oy + (r + 0.5) * res), b) for b in boxes)
+        <= tolerance for r, c in zip(rows, cols))
+    return near / rows.size, int(rows.size)

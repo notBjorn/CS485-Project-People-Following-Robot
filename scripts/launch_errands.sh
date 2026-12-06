@@ -7,7 +7,7 @@
 # Extra args pass through to the sim, e.g. robot:=turtlebot4 (TIAGo is the default), or
 # x:= y:= yaw:= (radians) to spawn elsewhere: the initial pose is set to match.
 # Ctrl+C stops everything. The map is src/people_follower/maps/turtlebot4_house.yaml,
-# drawn from the world file by scripts/world_to_map.py.
+# made with SLAM by scripts/map_house.sh, plus its keepout mask (turtlebot4_house_keepout).
 source "$(dirname "$0")/env.sh"
 source "$(dirname "$0")/sim_start.sh"
 

@@ -18,7 +18,11 @@ CONFIG="$(ros2 pkg prefix people_follower)/share/people_follower/config"
 # Gazebo's VelocityControl keeps the last command, and the bridge stops together
 # with the node, so on exit tell Gazebo directly to stop the person.
 trap 'gz topic -t /model/human/cmd_vel -m gz.msgs.Twist -p "linear: {x: 0}" 2>/dev/null' EXIT
+# Pass routine:= only with a name: ros2 launch rejects an empty "routine:=", and the
+# launch file's default (empty) already means stand still and wait
+ROUTINE_ARG=()
+[ -n "$ROUTINE" ] && ROUTINE_ARG=(routine:="$ROUTINE")
 ros2 launch people_follower human_waypoints.launch.py \
     places_file:="$CONFIG/places_turtlebot4_house.yaml" \
     routines_file:="$CONFIG/routines_turtlebot4_house.yaml" \
-    routine:="$ROUTINE" "$@"
+    "${ROUTINE_ARG[@]}" "$@"

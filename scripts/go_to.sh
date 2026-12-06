@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Send the robot on an errand to a named place (needs ./scripts/launch_errands.sh or
-# ./scripts/demo_errand.sh running).
+# ./scripts/demo_errand.sh running; --return needs the demo, which also runs the UWB
+# localizer and follower).
 #   ./scripts/go_to.sh kitchen
 #   ./scripts/go_to.sh the pill bottle          (names and aliases, any case)
 #   ./scripts/go_to.sh --return kitchen         then back to the person, and follow them

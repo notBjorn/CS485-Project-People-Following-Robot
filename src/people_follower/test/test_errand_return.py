@@ -4,44 +4,16 @@ drawn from the world file (maps/turtlebot4_house, from scripts/world_to_map.py).
 import math
 from pathlib import Path
 
-import numpy as np
 import pytest
-import yaml
 
 from people_follower.errand_runner import ErrandRunner
-from people_follower.places import Places
+from people_follower.places import load_map_grid, Places
 
 PACKAGE = Path(__file__).resolve().parents[1]
 MAP = PACKAGE / 'maps' / 'turtlebot4_house.yaml'
+MASK = PACKAGE / 'maps' / 'turtlebot4_house_keepout.yaml'
 PLACES = PACKAGE / 'config' / 'places_turtlebot4_house.yaml'
 KITCHEN = (10.4, 0.2)   # where the robot comes back from in the demo's errand
-
-
-def load_map(path):
-    """The map as errand_runner.on_map keeps it: (blocked grid with row 0 at the lowest y,
-    resolution, origin x, origin y). Free is what map_server calls free in trinary mode;
-    occupied and unknown are both blocked."""
-    meta = yaml.safe_load(path.read_text())
-    data = (path.parent / meta['image']).read_bytes()
-    # Binary PGM header: P5, width, height, maxval, split by whitespace, '#' comment lines
-    fields, pos = [], 0
-    while len(fields) < 4:
-        while data[pos:pos + 1].isspace():
-            pos += 1
-        if data[pos:pos + 1] == b'#':
-            pos = data.index(b'\n', pos) + 1
-            continue
-        end = pos
-        while not data[end:end + 1].isspace():
-            end += 1
-        fields.append(data[pos:end])
-        pos = end
-    pos += 1   # exactly one whitespace byte between maxval and the pixels
-    width, height = int(fields[1]), int(fields[2])
-    pixels = np.frombuffer(data, np.uint8, width * height, pos).reshape(height, width)
-    free = (255 - pixels.astype(float)) / 255.0 < meta['free_thresh']
-    # PGM row 0 is the top of the image (highest y); OccupancyGrid row 0 is the lowest y
-    return np.flipud(~free), meta['resolution'], meta['origin'][0], meta['origin'][1]
 
 
 @pytest.fixture(scope='module')
@@ -49,7 +21,8 @@ def runner():
     # Only the map geometry is under test: skip Node.__init__ (no ROS context needed) and
     # set what approach_spot, free_spot and in_view read
     node = ErrandRunner.__new__(ErrandRunner)
-    node.map = load_map(MAP)
+    node.map = load_map_grid(MAP)
+    node.mask = load_map_grid(MASK)
     node.approach_m, node.clearance_m = 1.0, 0.45
     return node
 
@@ -113,3 +86,13 @@ def test_estimate_off_the_floor_moves_onto_it(runner, places):
 def test_estimate_on_the_floor_stays(runner):
     assert runner.on_floor((1.0, 4.0)) == (1.0, 4.0)
     assert runner.on_floor((50.0, 50.0)) is None   # nowhere near the house
+
+
+def test_never_stops_under_the_table(runner):
+    # Person just north of the dining table (top centred on (6, 0)): the spots 1 m south
+    # of them are under the table top, which the lidar can't see but the mask holds
+    person = (6.0, 1.3)
+    assert runner.kept_out(6.0, 0.3)
+    spot = runner.approach_spot(person, (6.0, -1.5))
+    assert spot is not None and not runner.kept_out(*spot)
+

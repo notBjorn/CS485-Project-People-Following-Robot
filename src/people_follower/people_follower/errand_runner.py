@@ -22,7 +22,8 @@ An errand:
     2. Drives to the place, then stays stay_s there.
     3. With return_to_person (or when the person asked): drives back to the person, using
        their UWB position (/uwb/person_odom, put on the map with TF). It aims for a spot
-       approach_m from them that is free on the map and in plain view of them (so in
+       approach_m from them that is free on the map, off the keepout mask
+       (/keepout_filter_mask, if served) and in plain view of them (so in
        their room, not behind a wall), the free spot nearest the robot. From far away
        and through walls the estimate jumps metres while the person stands still, so it
        re-aims only when the estimate shifts more than retarget_m and more than twice
@@ -142,6 +143,12 @@ class ErrandRunner(Node):
                              reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(OccupancyGrid, '/map', self.on_map, latched,
                                  callback_group=group)
+        # Nav2's keepout mask, if the launch serves one (tiago.launch.py, person_keepout):
+        # where the robot's centre may not go because of things the lidar can't see (table
+        # tops), and round the person
+        self.mask = None          # (keepout bool grid, resolution, origin x, origin y)
+        self.create_subscription(OccupancyGrid, '/keepout_filter_mask', self.on_mask, latched,
+                                 callback_group=group)
 
         self.lock = threading.Lock()
         self.current = None   # the errand's goal handle being run; older ones stop
@@ -190,6 +197,21 @@ class ErrandRunner(Node):
         # Unknown counts as blocked: a spot to stop at must be known free floor
         self.map = (grid != 0, msg.info.resolution,
                     msg.info.origin.position.x, msg.info.origin.position.y)
+
+    def on_mask(self, msg):
+        grid = np.array(msg.data, dtype=np.int16).reshape(msg.info.height, msg.info.width)
+        # Lethal cells only: the person's comfort ring (person_keepout) has lower costs, and
+        # the spot it comes back to is inside that ring, by design
+        self.mask = (grid >= 100, msg.info.resolution,
+                     msg.info.origin.position.x, msg.info.origin.position.y)
+
+    def kept_out(self, x, y):
+        """Whether (x, y) is on the keepout mask (False without a mask, or off it)."""
+        if self.mask is None:
+            return False
+        keepout, res, ox, oy = self.mask
+        r, c = int((y - oy) / res), int((x - ox) / res)
+        return 0 <= r < keepout.shape[0] and 0 <= c < keepout.shape[1] and bool(keepout[r, c])
 
     def on_request(self, msg):
         self.status(f"the person asked for an errand: '{msg.data}'")
@@ -269,7 +291,10 @@ class ErrandRunner(Node):
         return int((y - oy) / res), int((x - ox) / res)
 
     def free_spot(self, x, y):
-        """Whether the map has free floor within clearance_m of (x, y)."""
+        """Whether the robot can stop at (x, y): free floor on the map within clearance_m,
+        and off the keepout mask (which already allows for the robot's size)."""
+        if self.kept_out(x, y):
+            return False
         occupied, res, _, _ = self.map
         r, c = self.cell(x, y)
         k = int(math.ceil(self.clearance_m / res))

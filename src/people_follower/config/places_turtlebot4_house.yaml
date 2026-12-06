@@ -2,7 +2,7 @@
 # simulated person's routes (human_waypoints). Format: people_follower/places.py.
 #
 # World coordinates, which are also the map's: the map was made with the robot starting
-# at the world origin facing +x (./scripts/auto_map.sh turtlebot4_house). A layout sketch
+# at the world origin facing +x (./scripts/map_house.sh turtlebot4_house). A layout sketch
 # with the doors is in human_waypoints_house.yaml. Doors: bedroom x 0.6-1.5 and bathroom
 # x 6.6-7.5 (both 0.9 m, in the wall at y = 2), living-dining arch y -0.6..0.6 (at
 # x = 3.6), kitchen door y 0.6-1.8 (at x = 8.6).
