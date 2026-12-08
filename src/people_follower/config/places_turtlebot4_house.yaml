@@ -1,0 +1,97 @@
+# Named places in turtlebot4_house, shared by the robot's errands (errand_runner) and the
+# simulated person's routes (human_waypoints). Format: people_follower/places.py.
+#
+# World coordinates, which are also the map's: the map was made with the robot starting
+# at the world origin facing +x (./scripts/map_house.sh turtlebot4_house). A layout sketch
+# with the doors is in human_waypoints_house.yaml. Doors: bedroom x 0.6-1.5 and bathroom
+# x 6.6-7.5 (both 0.9 m, in the wall at y = 2), living-dining arch y -0.6..0.6 (at
+# x = 3.6), kitchen door y 0.6-1.8 (at x = 8.6).
+#
+# Each place is a spot to stand: open floor at least 0.5 m from walls and furniture, so
+# both TIAGo (0.3 m radius) and the person fit. Objects also give where the object is,
+# and their spot faces it. test/test_places.py checks all of this against the world file.
+world: turtlebot4_house
+
+rooms:   # floor areas, wall centre to wall centre
+  living_room: {x: [-1.4, 3.6], y: [-2.0, 2.0]}
+  dining_room: {x: [3.6, 8.6], y: [-2.0, 2.0]}
+  bedroom: {x: [-1.4, 5.6], y: [2.0, 6.0]}
+  bathroom: {x: [5.6, 8.6], y: [2.0, 6.0]}
+  kitchen: {x: [8.6, 12.75], y: [-2.0, 2.0]}
+
+places:  # x, y in metres; yaw in degrees (0 = +x/east, 90 = +y/north)
+  living_room:
+    x: 0.0
+    y: 0.0
+    yaw: 0
+    aliases: [living, lounge, couch, sofa, tv]
+  dining_room:
+    x: 4.25
+    y: -1.0
+    yaw: 0
+    aliases: [dining, dining_table, table]
+  bedroom:
+    x: 1.0
+    y: 4.0
+    yaw: 90
+    aliases: [bed]
+  bathroom:
+    x: 7.05
+    y: 3.5
+    yaw: 90
+    aliases: [toilet, bath]
+  kitchen:
+    x: 10.4
+    y: 0.2
+    yaw: 0
+    aliases: [fridge, counter]
+  pill_bottle:   # on the nightstand, between the bed and the bathroom wall
+    x: 4.6
+    y: 5.0
+    yaw: 111
+    object: [4.3, 5.8, 0.55]
+    aliases: [pill, pills, medicine, medication, meds, bedroom_pill_bottle]
+  glass:         # on the south kitchen counter
+    x: 10.8
+    y: -0.75
+    yaw: -90
+    object: [10.8, -1.6, 0.85]
+    aliases: [cup, water, drink, kitchen_glass]
+  remote:        # on the couch's south arm
+    x: 0.4
+    y: -0.9
+    yaw: 0
+    object: [1.19, -0.91, 0.62]
+    aliases: [tv_remote, remote_control, living_room_remote]
+
+# Extra corners for the person's routes: each doorway has a point on either side, lined
+# up with the opening, and a few corners lead round the couch, bed and dining table.
+# The robot doesn't use these: Nav2 plans its own path.
+waypoints:
+  bedroom_door_south: [1.05, 1.47]
+  bedroom_door_north: [1.05, 2.9]
+  bathroom_door_south: [7.05, 1.45]
+  bathroom_door_north: [7.05, 2.9]
+  arch_west: [2.7, 0.0]
+  arch_east: [4.2, 0.0]
+  kitchen_door_west: [8.0, 1.2]
+  kitchen_door_east: [9.4, 1.2]
+  living_north_west: [0.3, 1.47]
+  living_north_east: [2.7, 1.47]
+  living_south_east: [2.7, -1.5]
+  living_south_west: [0.0, -1.5]
+  bedroom_south_east: [1.7, 3.3]
+  bedroom_north_east: [1.7, 5.0]
+  bedroom_north_west: [-0.1, 5.0]
+  bedroom_south_west: [-0.1, 3.1]
+  bedroom_east: [4.6, 3.3]
+  dining_south_west: [4.2, -1.5]
+  dining_south_east: [8.0, -1.5]
+  dining_north_west: [4.2, 1.45]
+  kitchen_north_east: [11.3, 1.2]
+  kitchen_south_east: [11.3, -0.8]
+  kitchen_south_west: [9.4, -0.8]
+  bathroom_south_west: [6.15, 3.4]
+  bathroom_north_west: [6.15, 4.5]
+  bathroom_north_east: [7.4, 4.5]
+  bathroom_south_east: [7.4, 3.4]

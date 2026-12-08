@@ -1,0 +1,22 @@
+# Drive to a named place (served by errand_runner on /errand_runner/go_to_place).
+# Places come from config/places_<world>.yaml: rooms (kitchen, bedroom, ...) and objects
+# (pill_bottle, glass, remote), by name or alias ("pills"). The robot drives to the place's
+# spot with Nav2 and stops facing the place's direction (for an object: facing the object).
+# UWB following (uwb_follower), if running, is paused for the errand. With
+# return_to_person, the robot then drives back to the UWB-tracked person, wherever they
+# have gone, and hands over to the follower. A new goal replaces the current one.
+
+# Goal
+string place              # name or alias, any case: "kitchen", "the pill bottle", "meds"
+bool return_to_person     # afterwards, go back to the person and follow them again
+float32 stay_s            # s to stay at the place before going back (0 = straight back)
+---
+# Result
+bool success              # reached the place (and, with return_to_person, the person)
+string place              # the place's name, aliases resolved ("" if unknown)
+string message            # why it ended
+float32 duration_s
+---
+# Feedback
+string state              # navigating, at_place, returning
+float32 distance_remaining  # m left along Nav2's path (NaN before Nav2 reports it)

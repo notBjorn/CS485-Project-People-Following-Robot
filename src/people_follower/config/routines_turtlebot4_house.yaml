@@ -1,0 +1,54 @@
+# Daily routines for the simulated person in turtlebot4_house, run by human_waypoints with
+# places_file:=config/places_turtlebot4_house.yaml (see scripts/launch_person.sh).
+#
+# A routine is a list of steps, run in order:
+#   {go: <place>, stay: <s>}   walk to a place (routed through the doorways) and stand
+#                              there for stay seconds (default 0)
+#   {wait: <s>}                stand still where you are
+#   {ask: <place>}             ask the robot to go to a place (an errand): published on
+#                              /errand/request; the person carries on straight away
+# Places are the names or aliases in places_turtlebot4_house.yaml (kitchen, pills, ...).
+# Options per routine:
+#   repeat: true    start over after the last step (default false: stand still at the end)
+#   shuffle: true   walk the steps in a random order, reshuffled every lap (default false;
+#                   set the node's seed parameter to repeat a run)
+routines:
+
+  # Every room once, with a short stay in each
+  tour:
+    steps:
+      - {go: bedroom, stay: 5}
+      - {go: bathroom, stay: 5}
+      - {go: kitchen, stay: 5}
+      - {go: dining_room, stay: 5}
+      - {go: living_room, stay: 5}
+
+  # A morning: up, wash, breakfast, pills, then the couch
+  morning:
+    steps:
+      - {go: bedroom, stay: 10}
+      - {go: bathroom, stay: 20}
+      - {go: kitchen, stay: 30}
+      - {go: dining_room, stay: 30}
+      - {go: pill_bottle, stay: 10}
+      - {go: living_room, stay: 30}
+
+  # Wander between the rooms all day, in a different order each lap
+  day:
+    repeat: true
+    shuffle: true
+    steps:
+      - {go: bedroom, stay: 20}
+      - {go: bathroom, stay: 15}
+      - {go: kitchen, stay: 30}
+      - {go: dining_room, stay: 20}
+      - {go: living_room, stay: 40}
+
+  # The errand scenario: from the couch, send the robot to the kitchen, then walk off to
+  # the bedroom, so the robot has to find the person after its errand
+  errand:
+    steps:
+      - {wait: 5}
+      - {ask: kitchen}
+      - {wait: 3}
+      - {go: bedroom, stay: 60}
