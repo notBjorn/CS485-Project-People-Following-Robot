@@ -1,5 +1,20 @@
 # Shared steps for demo_follow.sh and demo_two_people.sh (sourced, not run).
 # Everything a demo starts is stopped when it exits (Ctrl+C, or a failed step).
+# The robot is TIAGo unless the demo is run with robot:=turtlebot4. noise:=true adds
+# real-world camera errors (sensor_noise), which needs the TurtleBot 4's OAK-D.
+
+ROBOT=tiago
+NOISE=noise:=false
+for _arg in "$@"; do
+    case "$_arg" in
+        robot:=*) ROBOT=${_arg#robot:=} ;;
+        noise:=*) NOISE=$_arg ;;
+    esac
+done
+if [ "$NOISE" = noise:=true ] && [ "$ROBOT" != turtlebot4 ]; then
+    echo "noise:=true needs robot:=turtlebot4 (sensor_noise copies the OAK-D's topics)" >&2
+    exit 1
+fi
 
 # Build first, so the demo always runs this branch's code; it takes a few seconds when
 # nothing has changed. A package in install/ that this branch doesn't have was built on
@@ -37,7 +52,7 @@ DEMO_PIDS=()
 if ! "$YOLO_VENV/bin/python3" -c 'import ultralytics' > /dev/null 2>&1 \
         || [ ! -f "$PROJECT_ROOT/models/yolo26n.pt" ]; then
     echo "Setting up YOLO for person detection (first run only, about 3 GB)..."
-    if ! "$SCRIPTS/setup_yolo.sh"; then
+    if ! "$SCRIPTS/setup_yolo.sh" yolo26n.pt; then
         echo "YOLO setup failed - see the messages above" >&2
         exit 1
     fi
@@ -62,11 +77,13 @@ demo_cleanup() {
     echo "Stopped. Logs: $LOGS"
 }
 
-# demo_start_sim: the warehouse, robot at the origin facing away from the dock (it turns
-# round to look for the person, so it never drives over the dock).
+# demo_start_sim: the warehouse, robot at the origin facing away from the TurtleBot 4's
+# dock (it turns round to look for the person, so it never drives over the dock; TIAGo
+# has no dock and faces the same way so the demos match).
 demo_start_sim() {
-    echo "Starting Gazebo with the warehouse (log: $LOGS/sim.log)..."
-    start_sim "$LOGS/sim.log" world:=simple_colored_warehouse rviz:=false yaw:=3.14159 || exit 1
+    echo "Starting Gazebo with the warehouse and $ROBOT (log: $LOGS/sim.log)..."
+    start_sim "$LOGS/sim.log" robot:="$ROBOT" world:=simple_colored_warehouse rviz:=false \
+        yaw:=3.14159 || exit 1
 }
 
 # demo_start_follower <noise:=true|false>: undock, then YOLO + depth + tracker + follower

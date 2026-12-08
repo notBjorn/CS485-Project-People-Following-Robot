@@ -8,15 +8,15 @@
 # minutes until the target reaches room 3; the demo keeps running until Ctrl+C, then
 # prints who the robot was following over time (scripts/follow_test.py).
 #
-#   ./scripts/demo_two_people.sh               # clean camera
-#   ./scripts/demo_two_people.sh noise:=true   # real-world camera errors
+#   ./scripts/demo_two_people.sh                 # TIAGo, clean camera
+#   ./scripts/demo_two_people.sh robot:=turtlebot4
+#   ./scripts/demo_two_people.sh robot:=turtlebot4 noise:=true   # real-world camera errors (OAK-D)
 #
 # Opens Gazebo and a camera window (the robot's view with YOLO's boxes). Ctrl+C stops
 # everything. Logs: log/demo_two_people/.
 # Builds the workspace first (./scripts/build.sh), and sets up YOLO the first time
 # (./scripts/setup_yolo.sh), so there are no separate setup steps.
-source "$(dirname "$0")/demo_common.sh"
-NOISE="${1:-noise:=false}"
+source "$(dirname "$0")/demo_common.sh"   # sets ROBOT and NOISE from the args
 demo_setup demo_two_people
 demo_start_sim
 

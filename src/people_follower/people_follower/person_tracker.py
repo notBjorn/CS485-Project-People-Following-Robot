@@ -28,6 +28,11 @@ Target:
     they were last seen, but only within reacquire_base_m + reacquire_speed * (time
     since lost), at most reacquire_max_m: as far as they could plausibly have walked.
     Someone else further away is never taken instead.
+  - ~/reset_target (std_srvs/Trigger) forgets the target and where it was last seen;
+    the next target is then the confirmed person closest to the robot within
+    search_radius_m. errand_runner calls it when it comes back from an errand to look
+    for the person: they may have walked anywhere meanwhile. The camera can't tell
+    people apart, so with two people in view it takes the nearer one.
 
 Subscribes /person/detections_3d (vision_msgs/Detection3DArray, base_link).
 Publishes:
@@ -46,6 +51,7 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
+from std_srvs.srv import Trigger
 import tf2_ros
 from vision_msgs.msg import Detection3D, Detection3DArray
 from visualization_msgs.msg import Marker
@@ -128,6 +134,7 @@ class PersonTracker(Node):
         self.declare_parameter('reacquire_base_m', 1.5)
         self.declare_parameter('reacquire_speed', 0.5)      # m/s
         self.declare_parameter('reacquire_max_m', 5.0)
+        self.declare_parameter('search_radius_m', 8.0)    # m from the robot, after reset_target
         self.declare_parameter('rate_hz', 20.0)
 
         p = lambda name: self.get_parameter(name).value  # noqa: E731
@@ -147,6 +154,8 @@ class PersonTracker(Node):
         self.reacquire_base = p('reacquire_base_m')
         self.reacquire_speed = p('reacquire_speed')
         self.reacquire_max = p('reacquire_max_m')
+        self.search_radius = p('search_radius_m')
+        self.searching = False      # after reset_target: take anyone near the robot
 
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
@@ -163,8 +172,21 @@ class PersonTracker(Node):
         self.velocity_pub = self.create_publisher(Vector3Stamped, '/person/target_velocity', 10)
         self.target_pub = self.create_publisher(PointStamped, '/person/target', 10)
         self.marker_pub = self.create_publisher(Marker, '/person/target_marker', 10)
+        self.create_service(Trigger, '~/reset_target', self.on_reset_target)
         self.create_timer(1.0 / p('rate_hz'), self.step)
         self.get_logger().info('Tracking people from /person/detections_3d in ' + self.odom_frame)
+
+    def on_reset_target(self, request, response):
+        had = self.target.number if self.target is not None else None
+        self.target = None
+        self.target_last_xy = self.lost_since = None
+        self.searching = True
+        self.waiting_logged = False
+        response.success = True
+        response.message = ((f'Dropped person {had}; ' if had else '')
+                            + f'taking the nearest person within {self.search_radius:g} m')
+        self.get_logger().info(f'reset_target: {response.message}')
+        return response
 
     def now_s(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -285,7 +307,9 @@ class PersonTracker(Node):
 
     def choose_target(self, confirmed, pose, now):
         """Pick the target: near the robot at the start, near where it was lost after."""
-        if self.target_last_xy is None:
+        if self.searching:
+            ref, radius, why = pose[:2], self.search_radius, 'of the robot (searching)'
+        elif self.target_last_xy is None:
             ref, radius, why = pose[:2], self.start_radius, 'of the robot'
         else:
             ref = self.target_last_xy
@@ -304,6 +328,7 @@ class PersonTracker(Node):
             return
         self.target = min(candidates, key=lambda c: c[0])[1]
         self.waiting_logged = False
+        self.searching = False
         x, y = self.target.position_at(now, self.max_extrapolation)
         self.get_logger().info(
             f'Following person {self.target.number} at ({x:.1f}, {y:.1f}) in {self.odom_frame}')

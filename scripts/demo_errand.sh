@@ -6,6 +6,8 @@
 #   ./scripts/demo_errand.sh                    TIAGo, routine "errand"
 #   ./scripts/demo_errand.sh morning            another routine (config/routines_turtlebot4_house.yaml)
 #   ./scripts/demo_errand.sh robot:=turtlebot4
+#   ./scripts/demo_errand.sh follow:=camera      # follow by camera instead of UWB
+#                                          (the same as demo_camera_*.sh)
 # While it runs, send errands yourself too: ./scripts/go_to.sh --return pills
 # Opens Gazebo (no RViz, to keep the load down). Logs: log/demo_errand/.
 ROUTINE=errand
@@ -32,7 +34,7 @@ demo_start_follower
 
 echo "Starting the errand runner..."
 ros2 run people_follower errand_runner --ros-args -p use_sim_time:=true \
-    -p world:=turtlebot4_house > "$LOGS/errands.log" 2>&1 &
+    -p world:=turtlebot4_house "${ERRAND_ARGS[@]}" > "$LOGS/errands.log" 2>&1 &
 DEMO_PIDS+=($!)
 for _ in $(seq 1 60); do
     ros2 action list 2>/dev/null | grep -q /errand_runner/go_to_place && break

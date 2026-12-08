@@ -739,6 +739,10 @@ ros2 topic echo --once /scan --field ranges</code></pre>
       <tr><td><code>go_to.sh [--return] [--stay s] &lt;place&gt; | --list</code></td><td><span class="tag info">errands</span></td><td>Sends the robot on an errand by place name or alias; <code>--return</code> comes back to the person after. Ctrl+C cancels.</td></tr>
       <tr><td><code>demo_errand.sh [routine] [args]</code></td><td><span class="tag info">errands</span></td><td>The errand scenario end to end: following, the person's errand request, the errand and the return.</td></tr>
       <tr><td><code>demo_house_errand.sh [args]</code></td><td><span class="tag info">errands</span></td><td>The robot follows the person through every room of the house; back in the living room the person sends it to the kitchen and waits in the bedroom, and the robot finds them again. Checks that Nav2 came up and restarts the sim if it stalled.</td></tr>
+      <tr><td><code>launch_camera_follow.sh [args]</code></td><td><span class="tag ok">camera</span></td><td>Follow the person by camera (YOLO + depth + <code>person_tracker</code> + the UWB follower's code, through <code>safety_guard</code>). Undocks a TurtleBot 4. See <a href="#camera">Following by camera</a>.</td></tr>
+      <tr><td><code>launch_person_detector.sh [args]</code></td><td><span class="tag ok">camera</span></td><td>Person detection and tracking only: <code>/person/detections_3d</code>, <code>/person/target_odom</code>.</td></tr>
+      <tr><td><code>demo_camera_house.sh</code>, <code>demo_camera_errand.sh</code>, <code>demo_camera_house_errand.sh</code></td><td><span class="tag ok">camera</span></td><td>The house demos with camera following instead of UWB (<code>follow:=camera</code>).</td></tr>
+      <tr><td><code>demo_follow.sh</code>, <code>demo_two_people.sh</code></td><td><span class="tag ok">camera</span></td><td>Camera following in the warehouse, alone or with a second person crossing. <code>robot:=turtlebot4 noise:=true</code> adds camera errors.</td></tr>
       <tr><td><code>launch_person.sh [routine]</code></td><td><span class="tag ok">person</span></td><td>The person in <code>turtlebot4_house</code>, walking between named places through the doorways. Routines: tour, morning, day, errand, house_errand.</td></tr>
       <tr><td><code>person_go_to.sh &lt;place&gt; | --routine &lt;name|stop&gt;</code></td><td><span class="tag ok">person</span></td><td>Tells a running <code>launch_person.sh</code> where to walk next, or which routine to start.</td></tr>
       <tr><td><code>map_house.sh [world] [name] [--gui] [--rviz]</code></td><td><span class="tag info">mapping</span></td><td>Maps a house with SLAM by driving TIAGo round every place in its places file, then saves, scores and rebuilds. About 15 minutes.</td></tr>
@@ -903,6 +907,77 @@ gz model -m human -p                      <span class="c"># person pose straight
     <li>The person's no-go circle follows their UWB estimate, so it's only as good as that estimate. When it's unsure (through walls),
       the circle is left out and Nav2 sees the person only by lidar, with the same 0.3 m margin as furniture.</li>
     <li>The map, places, keepout mask and routines exist for <code>turtlebot4_house</code> only, and the keepout mask for TIAGo only.</li>
+  </ul>
+</section>
+
+<!-- =============================================================== -->
+<section id="camera">
+  <h2>Following by camera</h2>
+  <p>Instead of UWB, the robot can follow the person with its camera: YOLO finds people in the image, the depth image places them,
+  and <code>person_tracker</code> picks the one to follow. TIAGo uses its head camera (640&times;480, 1.12 m up, looking level),
+  the TurtleBot 4 its OAK-D. The follower is the same code as UWB following, so the same limits hold: it slows within 6 ft of the
+  person, stops 2 ft from them, backs away if they come closer, steps aside when they walk at it, slows and stops for obstacles,
+  and gets itself unstuck.</p>
+
+  <h3 id="camera-try">Try it</h3>
+<pre><code>./scripts/demo_camera_house.sh            <span class="c"># the house lap (demo_uwb_house.sh), followed by camera</span>
+./scripts/demo_camera_errand.sh           <span class="c"># the errand scenario (demo_errand.sh)</span>
+./scripts/demo_camera_house_errand.sh     <span class="c"># the house tour + errand (demo_house_errand.sh)</span></code></pre>
+  <p>Each is the UWB demo run with <code>follow:=camera</code>; logs go to <code>log/demo_camera_house/</code>, <code>log/demo_errand_camera/</code> and <code>log/demo_house_errand_camera/</code>. The first run sets
+  up YOLO (<code>setup_yolo.sh yolo26n.pt</code>, about 3 GB). By hand, with a sim running:</p>
+<pre><code>./scripts/launch_camera_follow.sh         <span class="c"># YOLO + depth + tracker + follower (+ safety_guard)</span>
+./scripts/launch_person_detector.sh       <span class="c"># just the detection and tracking</span></code></pre>
+  <p>The warehouse demos <code>demo_follow.sh</code> and <code>demo_two_people.sh</code> follow by camera too; with
+  <code>robot:=turtlebot4 noise:=true</code> they add real-world camera errors (<code>sensor_noise</code>, OAK-D only).</p>
+
+  <h3 id="camera-differences">What's different from UWB</h3>
+  <ul>
+    <li><b>It only sees ahead.</b> When the person leaves the camera's view (round a door frame or a corner), the follower goes to
+      where it last saw them and turns on the spot until it sees them again (<code>search_turn_rate</code>). If something blocks the
+      way there, it turns to look from where it is. UWB hears the tag all round and just waits.</li>
+    <li><b>It measures to the body's centre.</b> The depth image gives the person's surface; <code>person_localizer</code> adds 0.2 m
+      to their centre, and the follower takes that 0.2 m back off (<code>person_radius_m</code>), so the 2 ft is still to the person.</li>
+    <li><b>A new sighting starts a new trail.</b> When the person reappears more than 1 m from where the trail ended
+      (<code>trail_jump_m</code>), the trail restarts there instead of drawing a straight line that could cut through a wall. The
+      camera only sees them in line of sight, so heading straight for them is clear.</li>
+    <li><b>Errands need a search.</b> With UWB the errand runner always knows where the person is. With the camera it can't see them
+      from the kitchen, so after an errand it asks <code>person_tracker</code> to forget its target (<code>~/reset_target</code>),
+      goes back to where it left them and turns once round (Nav2's spin), then tries each room, nearest first, until the camera
+      finds someone. Then it comes back to them as with UWB and hands over.</li>
+    <li><b>It can't tell people apart.</b> After a reset it takes the nearest person it sees. With two people in the house, it may
+      come back to the wrong one. UWB follows the tag.</li>
+  </ul>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Name</th><th>Kind</th><th>What for</th></tr></thead>
+    <tbody>
+      <tr><td><code>/person/detections</code>, <code>/person/detections_3d</code></td><td>topics</td><td>YOLO's boxes, and the people placed in <code>base_link</code>.</td></tr>
+      <tr><td><code>/person/target_odom</code>, <code>/person/target_velocity</code></td><td>topics</td><td>The person being followed, from <code>person_tracker</code> (the follower's input).</td></tr>
+      <tr><td><code>/person/image_annotated</code></td><td>topic</td><td>The camera image with YOLO's boxes (<code>rqt_image_view</code>).</td></tr>
+      <tr><td><code>/person_tracker/reset_target</code></td><td>service <code>Trigger</code></td><td>Forget the target; take the nearest person within 8 m next.</td></tr>
+      <tr><td><code>/person_follower/enable</code>, <code>/person_follower/clear_trail</code></td><td>services</td><td>Pause and resume following (as <code>/uwb_follower/...</code>).</td></tr>
+      <tr><td><code>/cmd_vel_unsafe</code> &rarr; <code>/cmd_vel</code></td><td>topics</td><td>The follower's commands go through <code>safety_guard</code>, which also stops for low things the depth camera sees.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="camera-objects">Household object detection alongside</h3>
+  <p>Person detection and household object detection are separate YOLO models on the same camera image, in separate nodes, so they
+  run together: <code>launch_object_detection.sh</code> (or <code>demo_uwb_house_camera.sh follow:=camera</code>) alongside camera
+  following. The person model is the stock COCO <code>yolo26n.pt</code> (only its <code>person</code> class is used); the household
+  model (<code>homeobjects_pilot_best.pt</code>) knows furniture (bed, sofa, chair, table, lamp, TV, ...) and has no person class,
+  so neither can replace the other. Two models per frame cost twice the inference; on a GPU that's fine.</p>
+
+  <h3 id="camera-limits">Known limits</h3>
+  <ul>
+    <li>The camera loses the person often in the house: about a dozen times in one lap, mostly at doors and corners, where they
+      step out of its view. The search found them again each time in testing, but each loss costs a few seconds, so the robot falls
+      behind: it finished the lap from 1.5 to 4 m back, where UWB keeps up.</li>
+    <li>The bedroom door (0.9 m, with 0.18 m to spare each side of TIAGo) is the hard spot. Approaching it at an angle, the robot
+      can get stuck beside it and needs its unstuck tries.</li>
+    <li>At a doorway the depth patch can land on the door frame instead of the person, placing them wrongly (once 0.6 m from the
+      robot while they were 3 m away), which can make the follower back away from no one.</li>
+    <li>The simulated person is thinner than the 0.2 m <code>person_localizer</code> allows for, so their centre comes out about
+      0.2 m too far. The 2 ft stop is unaffected (it is measured to the surface the camera sees); the errand's 1 m approach spot
+      comes out a little closer than with UWB.</li>
   </ul>
 </section>
 
@@ -1090,6 +1165,11 @@ exit</code></pre></div>
 <section id="changelog">
   <h2>Changelog</h2>
   <div class="timeline">
+    <div class="ev major"><time>2026-12-08</time><h4>Camera following, with UWB's limits</h4>
+      <p>Following by camera (YOLO + depth + <code>person_tracker</code>) now runs the UWB follower's code, so it keeps the same 6 ft
+      slow zone, 2 ft stop, backing away and stepping aside, and works on TIAGo's head camera. It searches when it loses the person, and
+      errands search the house for them afterwards. Camera versions of the house demos. See <a href="#camera">Following by camera</a>.
+      <span class="muted">(person-recognition)</span></p></div>
     <div class="ev major"><time>2026-12-05</time><h4>Errands</h4>
       <p>The robot runs errands to named places and comes back to the person (<code>errand_runner</code>, <code>go_to.sh</code>,
       <code>demo_errand.sh</code>); the person walks routines in <code>turtlebot4_house</code>. The house map is now made with SLAM

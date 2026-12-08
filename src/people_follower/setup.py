@@ -41,7 +41,6 @@ setup(
             'person_detector = people_follower.person_detector:main',
             'person_localizer = people_follower.person_localizer:main',
             'person_tracker = people_follower.person_tracker:main',
-            'person_follower = people_follower.person_follower:main',
             'safety_guard = people_follower.safety_guard:main',
             'sensor_noise = people_follower.sensor_noise:main',
         ],

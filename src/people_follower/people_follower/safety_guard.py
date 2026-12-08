@@ -19,6 +19,8 @@ What counts as an obstacle:
 
 Fail-safe: forward/backward motion stops when the LiDAR goes quiet (scan_timeout_s),
 when no command has come in for cmd_timeout_s, and for bump_hold_s after a bump.
+When its input goes quiet it sends one stop and then nothing, so it doesn't drown out
+anything else driving the robot (Nav2 on an errand, while the follower is paused).
 
 Subscribes /cmd_vel_unsafe (TwistStamped), /scan, /hazard_detection, the depth image
 and camera_info. Publishes /cmd_vel (TwistStamped) and /safety/zone (Marker: the zone,
@@ -112,6 +114,7 @@ class SafetyGuard(Node):
                                      qos_profile_sensor_data)
         self.cmd_pub = self.create_publisher(TwistStamped, p['output_topic'], 10)
         self.zone_pub = self.create_publisher(Marker, '/safety/zone', 10)
+        self.stopped_quiet = False   # input went quiet and the stop has been sent
         self.create_timer(1.0 / p['rate_hz'], self.step)
         self.get_logger().info(
             f"Safety zone {self.zone:.2f} m from the robot's centre "
@@ -241,8 +244,15 @@ class SafetyGuard(Node):
         out.header.frame_id = self.p['base_frame']
         reason = None
         if self.cmd is None or now - self.cmd_time > self.p['cmd_timeout_s']:
+            # Stop once, then stay quiet: publishing zeros on and on would fight whatever
+            # else drives the robot meanwhile (Nav2 during an errand)
+            if self.stopped_quiet:
+                self.report('no drive command', out.header)
+                return
+            self.stopped_quiet = True
             reason = 'no drive command'
         else:
+            self.stopped_quiet = False
             out.twist = self.cmd.twist
             v = out.twist.linear.x
             if self.scan_time is None or now - self.scan_time > self.p['scan_timeout_s']:

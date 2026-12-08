@@ -11,6 +11,8 @@
 #
 #   ./scripts/demo_house_errand.sh                      # TIAGo
 #   ./scripts/demo_house_errand.sh robot:=turtlebot4
+#   ./scripts/demo_house_errand.sh follow:=camera      # follow by camera instead of UWB
+#                                          (the same as demo_camera_*.sh)
 #
 # Opens Gazebo (no RViz, to keep the load down). Ctrl+C stops everything.
 # Logs: log/demo_house_errand/. Builds the workspace first.
@@ -58,12 +60,25 @@ demo_start_follower
 
 echo "Starting the errand runner..."
 ros2 run people_follower errand_runner --ros-args -p use_sim_time:=true \
-    -p world:=turtlebot4_house > "$LOGS/errands.log" 2>&1 &
+    -p world:=turtlebot4_house "${ERRAND_ARGS[@]}" > "$LOGS/errands.log" 2>&1 &
 DEMO_PIDS+=($!)
 for _ in $(seq 1 60); do
     ros2 action list 2>/dev/null | grep -q /errand_runner/go_to_place && break
     sleep 1
 done
+
+# The robot's distance from the person in Gazebo (m), or nothing if Gazebo didn't answer.
+robot_person_gap() {
+    local robot person
+    robot=$(timeout 5 gz model -m "$GZ_ROBOT" -p 2>/dev/null | grep -A1 Pose | tail -1)
+    person=$(timeout 5 gz model -m human -p 2>/dev/null | grep -A1 Pose | tail -1)
+    [ -n "$robot" ] && [ -n "$person" ] || return
+    awk -v a="$robot" -v b="$person" 'BEGIN { gsub(/[][]/, "", a); gsub(/[][]/, "", b);
+        split(a, p, " "); split(b, q, " ");
+        printf "%.1f", sqrt((p[1] - q[1]) ^ 2 + (p[2] - q[2]) ^ 2) }'
+}
+GZ_ROBOT=$ROBOT
+[ "$ROBOT" = turtlebot4 ] && GZ_ROBOT=turtlebot4
 
 # Phase 1 then phase 2, in the background so demo_watch can print events meanwhile.
 # The lap's walker stands still at the end; it is stopped before the routine starts, as
@@ -76,8 +91,16 @@ done
         kill -0 "$walker" 2>/dev/null || { echo "The walk stopped early; see $LOGS/walk.log"; exit 1; }
         sleep 1
     done
-    echo "[$SECONDS s] Back in the living room; giving the robot a few seconds to catch up."
-    sleep 10
+    echo "[$SECONDS s] Back in the living room; waiting for the robot to catch up."
+    # Up to 60 s for the robot to be within 2 m of the person (Gazebo's true positions:
+    # this only paces the demo). With the camera it may still be looking for them.
+    for _ in $(seq 1 60); do
+        gap=$(robot_person_gap)
+        [ -n "$gap" ] && awk -v g="$gap" 'BEGIN { exit !(g < 2.0) }' && break
+        sleep 1
+    done
+    echo "[$SECONDS s] Robot ${gap:-?} m from the person."
+    sleep 3
     # Its ros2 launch is a child of the script: stop that, and the script exits with it.
     # TERM, not INT: a background job of a non-interactive shell ignores SIGINT.
     # The node can outlive its launch and would keep telling the person to stand still.

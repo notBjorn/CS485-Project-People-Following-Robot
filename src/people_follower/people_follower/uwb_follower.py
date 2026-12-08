@@ -1,4 +1,10 @@
-"""Follow the person tracked by uwb_localizer, along the path the person walked.
+"""Follow a person along the path they walked: tracked by UWB (uwb_localizer), or by
+the camera (person_tracker: YOLO + depth), with the same limits either way.
+
+The person's position comes in on person_topic (default /uwb/person_odom, from
+uwb_localizer); camera_follow.launch.py points it at person_tracker's /person/target_odom
+instead and names the node person_follower. Everything below holds for both; the one
+difference is searching (search_turn_rate), since the camera only sees ahead.
 
 Driving straight at the person cuts corners: when the person walks through a door
 and turns, the straight line runs into the wall. So this node records the person's
@@ -19,7 +25,8 @@ the trail, staying follow_distance behind the person (measured along the trail).
       max_linear, with an acceleration limit. So it closes a gap faster than the
       person walks, then settles to their pace.
     - Slowing down near the person, measured straight-line from the robot's edge
-      (robot_radius_m from its centre) to the tag on the person's back:
+      (robot_radius_m from its centre) to the tag on the person's back (with the camera,
+      to their body's surface: person_radius_m from the centre it measures):
           beyond 6 ft (person_slow_m, 1.83 m)  up to max_linear
           6 ft -> 2 ft                         the cap falls in proportion to 0
           2 ft (person_stop_m, 0.61 m)         no forward motion; it only turns,
@@ -93,11 +100,23 @@ the trail, staying follow_distance behind the person (measured along the trail).
       signal; then it waits there. All the obstacle checks still apply; it doesn't step
       aside or back away from a person it can't see. When the estimate comes back it
       follows as usual.
+    - New trail (trail_jump_m > 0, for the camera): when the person is seen again more
+      than trail_jump_m from the end of the trail (they were out of view), the trail
+      starts again from there, rather than joining the two with a straight line that
+      could run through a wall. The camera only sees them in line of sight, so the
+      robot heading straight for them is clear.
+    - Searching (search_turn_rate > 0, for the camera, which only sees ahead): instead of
+      waiting there, it turns on the spot at search_turn_rate towards the side the person
+      was last seen on, until they are back in view. If something blocks its way there
+      for stuck_after_s, it turns to look from where it is. Before it has seen anyone at
+      all, it turns the same way to look for them. UWB hears the tag all round, so it
+      leaves this at 0 and waits.
 
-Subscribes /uwb/person_odom (geometry_msgs/PointStamped), /uwb/person_velocity
-(geometry_msgs/Vector3Stamped), /uwb/person_uncertainty (std_msgs/Float64) and /scan;
-publishes
-/cmd_vel (geometry_msgs/TwistStamped) and the trail as /uwb/trail (nav_msgs/Path).
+Subscribes person_topic (geometry_msgs/PointStamped, default /uwb/person_odom),
+velocity_topic (geometry_msgs/Vector3Stamped, /uwb/person_velocity), uncertainty_topic
+(std_msgs/Float64, /uwb/person_uncertainty; '' for none) and /scan; publishes cmd_topic
+(geometry_msgs/TwistStamped, /cmd_vel) and the trail on trail_topic (nav_msgs/Path,
+/uwb/trail). These are fixed at start-up.
 The TurtleBot 4 must be undocked first (scripts/launch_follow.sh does it; TIAGo has no dock).
 
 Settings: every behaviour setting (SETTINGS, below) can be changed while it runs
@@ -161,6 +180,9 @@ SETTINGS = [
      "raised to at least robot_radius_m + person_stop_m"),
     ('robot_radius_m', 'robot_radius', 0.18, 0.1, 0.6,
      "m, the robot's round body (TurtleBot 4 0.18, TIAGo 0.27)"),
+    ('person_radius_m', 'person_radius', 0.0, 0.0, 0.5,
+     "m from the person's position to their surface: 0 for UWB (the tag is on their back), "
+     "0.2 for the camera (person_localizer gives their body's centre)"),
     ('person_slow_m', 'person_slow', 1.83, 0.3, 5.0,
      "m from the robot's edge: slow down nearer the person than this (6 ft)"),
     ('person_stop_m', 'person_stop', 0.61, 0.2, 3.0,
@@ -218,6 +240,13 @@ SETTINGS = [
      'm: ignore UWB estimates more uncertain than this ...'),
     ('reliable_uncertainty_m', 'reliable_uncertainty', 0.3, 0.05, 5.0,
      '... until they are better than this again'),
+    ('trail_jump_m', 'trail_jump', 0.0, 0.0, 5.0,
+     'm: a new estimate this far from the end of the trail starts a new trail (0: never). '
+     'The camera uses 1.0: it only sees the person in line of sight, so heading straight '
+     'for them is clear, while joining the old trail to them could cut through a wall'),
+    ('search_turn_rate', 'search_turn_rate', 0.0, 0.0, 1.5,
+     'rad/s to turn and look for a lost person at the last place they were seen '
+     '(0: wait still; the camera, which only sees ahead, uses 0.5)'),
 ]
 
 
@@ -232,6 +261,12 @@ class UwbFollower(Node):
         self.declare_parameter('rate_hz', 20.0, fixed)
         # false: wait for ~/enable or a FollowPerson goal (use ~/enable once running)
         self.declare_parameter('start_enabled', True, fixed)
+        # Where the person's position comes from, and where commands and the trail go
+        self.declare_parameter('person_topic', '/uwb/person_odom', fixed)
+        self.declare_parameter('velocity_topic', '/uwb/person_velocity', fixed)
+        self.declare_parameter('uncertainty_topic', '/uwb/person_uncertainty', fixed)
+        self.declare_parameter('cmd_topic', '/cmd_vel', fixed)
+        self.declare_parameter('trail_topic', '/uwb/trail', fixed)
         # Behaviour: all live, checked against each other (see check_settings).
         for name, _, default, low, high, about in SETTINGS:
             if isinstance(default, int):
@@ -288,6 +323,8 @@ class UwbFollower(Node):
         self.unstick_tries = 0
         self.stuck_at = None         # (x, y) where the robot last got stuck
         self.target_index = None     # trail index the robot is aiming at (None: the person)
+        self.search_side = 1.0       # turn this way (+1 left, -1 right) to look for the person
+        self.searching = False       # lost and turning to look, until an estimate comes back
         # Everything runs on one thread (a single-threaded executor): rclpy's
         # multi-threaded executor stalled the 20 Hz control loop for seconds at a time.
         # A FollowPerson goal is a coroutine that waits while action_tick() runs it.
@@ -300,12 +337,13 @@ class UwbFollower(Node):
         # waits on.
         self.goal = None
 
-        self.create_subscription(PointStamped, '/uwb/person_odom', self.on_person, 10)
-        self.create_subscription(Vector3Stamped, '/uwb/person_velocity', self.on_velocity, 10)
-        self.create_subscription(Float64, '/uwb/person_uncertainty', self.on_uncertainty, 10)
+        self.create_subscription(PointStamped, p('person_topic'), self.on_person, 10)
+        self.create_subscription(Vector3Stamped, p('velocity_topic'), self.on_velocity, 10)
+        if p('uncertainty_topic'):
+            self.create_subscription(Float64, p('uncertainty_topic'), self.on_uncertainty, 10)
         self.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
-        self.cmd_pub = self.create_publisher(TwistStamped, '/cmd_vel', 10)
-        self.trail_pub = self.create_publisher(Path, '/uwb/trail', 10)
+        self.cmd_pub = self.create_publisher(TwistStamped, p('cmd_topic'), 10)
+        self.trail_pub = self.create_publisher(Path, p('trail_topic'), 10)
         self.create_timer(self.period, self.step)
         self.create_service(SetBool, '~/enable', self.on_enable)
         self.create_service(Trigger, '~/clear_trail', self.on_clear_trail)
@@ -333,8 +371,7 @@ class UwbFollower(Node):
         if self.goal is None:
             self.follow_distance = self.default_follow_distance
         else:   # a FollowPerson goal's own distance stays, still at least 2 ft away
-            self.follow_distance = max(self.follow_distance,
-                                       self.robot_radius + self.person_stop)
+            self.follow_distance = max(self.follow_distance, self.least_follow_distance())
 
     def settings_problem(self, changes):
         """Why these settings don't fit together (None if they do), with `changes` (name ->
@@ -405,14 +442,26 @@ class UwbFollower(Node):
 
     def use_estimate(self, position, velocity):
         self.person_velocity = velocity
+        if (self.trail and self.trail_jump > 0.0
+                and math.dist(self.trail[-1], position) > self.trail_jump):
+            self.get_logger().info(
+                f'Person seen {math.dist(self.trail[-1], position):.1f} m from the end of '
+                'the trail; starting a new trail from here')
+            self.trail = []
         self.person = position
         self.person_time = self.now_s()
+        self.searching = False      # found them
         if not self.trail or math.dist(self.trail[-1], self.person) >= self.spacing:
             self.trail.append(self.person)
 
+    def least_follow_distance(self):
+        """Robot centre to the person's position when the robot's edge is person_stop_m
+        from them."""
+        return self.robot_radius + self.person_radius + self.person_stop
+
     def safe_follow_distance(self, distance):
         """follow_distance raised, if needed, so the robot stops person_stop_m away."""
-        least = self.robot_radius + self.person_stop
+        least = self.least_follow_distance()
         if distance < least:
             self.get_logger().warn(
                 f'follow_distance {distance:g} m would end closer than {self.person_stop:g} m '
@@ -524,6 +573,7 @@ class UwbFollower(Node):
             return
         self.enabled = enabled
         self.logged_state = None
+        self.searching = False
         self.state = 'no_estimate'
         if not enabled:
             self.stop()
@@ -541,6 +591,7 @@ class UwbFollower(Node):
     def on_clear_trail(self, request, response):
         dropped = len(self.trail)
         self.trail = []
+        self.searching = False
         self.unstick_from = self.stuck_at = self.blocked_since = None
         self.unstick_tries = 0
         self.publish_trail()
@@ -638,6 +689,9 @@ class UwbFollower(Node):
     def drive(self):
         pose = self.robot_pose()
         if pose is None or self.person is None:
+            if pose is not None and self.search_turn_rate > 0.0:
+                self.search('No one seen yet')
+                return
             self.state = 'no_estimate'
             self.publish(0.0, 0.0)
             return
@@ -650,11 +704,19 @@ class UwbFollower(Node):
                 self.backing = self.holding = False
                 self.aside = None
                 why = 'lost' if self.reliable else 'unreliable'
+                # Look for them on the side they were last seen on, if it comes to that
+                rx, ry, ryaw = pose
+                side = wrap_angle(math.atan2(self.person[1] - ry, self.person[0] - rx) - ryaw)
+                self.search_side = 1.0 if side >= 0.0 else -1.0
                 self.get_logger().info(
                     f'Person estimate {why}; going to where they were last reliably seen '
                     f'({self.person[0]:.2f}, {self.person[1]:.2f} in odom)')
             else:
+                self.searching = False
                 self.get_logger().info('Person estimate back; following')
+        if self.lost and self.searching:
+            self.search('Still lost')
+            return
         rx, ry, ryaw = pose
 
         # Drop breadcrumbs the robot has reached or passed: everything before the nearest
@@ -677,7 +739,7 @@ class UwbFollower(Node):
         self.along = along
         self.publish_trail()
         # Straight-line gap from the robot's edge to the person (the tag on their back).
-        gap = math.dist((rx, ry), self.person) - self.robot_radius
+        gap = math.dist((rx, ry), self.person) - self.robot_radius - self.person_radius
         bearing = wrap_angle(math.atan2(self.person[1] - ry, self.person[0] - rx) - ryaw)
         face = clamp(self.k_angular * bearing, -self.max_angular, self.max_angular)
         if abs(bearing) < 0.35:
@@ -700,7 +762,13 @@ class UwbFollower(Node):
         if self.unstick_from is not None and self.unstick((rx, ry), rear):
             return
 
-        if self.lost and (gap <= self.person_stop or along <= self.follow_distance):
+        # Within reached_m counts as there: the speed falls smoothly to nothing at the
+        # stopping spot itself, so the robot would otherwise never quite arrive.
+        if self.lost and (gap <= self.person_stop
+                          or along <= self.follow_distance + self.reached):
+            if self.search_turn_rate > 0.0:
+                self.search('At the last place the person was seen')
+                return
             self.log_state('At the last place the person was seen; waiting for the signal',
                            'lost')
             self.publish(0.0, 0.0)
@@ -764,6 +832,15 @@ class UwbFollower(Node):
             self.unstick_tries = 0
         self.publish(linear, angular)
 
+    def search(self, why):
+        """Turn on the spot to look for the person, and keep turning (each step) until an
+        estimate comes back: stopping and starting would only jiggle in place."""
+        if not self.searching:
+            self.searching = True
+            self.get_logger().info(f'{why}; turning to look for them')
+        self.log_state('Looking for the person', 'searching')
+        self.publish(0.0, self.search_side * self.search_turn_rate)
+
     def pick_target(self, xy):
         """(point, trail index or None for the person) to steer for: the first trail point
         lookahead_m away, or the furthest point before it with a clear line of sight."""
@@ -808,6 +885,12 @@ class UwbFollower(Node):
         if now - self.blocked_since < self.stuck_after:
             self.log_state(f'Obstacle {front:.2f} m ahead; waiting', 'obstacle')
             self.publish(0.0, angular)
+            return
+        if self.lost and self.search_turn_rate > 0.0:
+            # Lost and blocked on the way to where they were last seen (the camera's last
+            # sight of them can be behind a door frame): look round from here instead
+            self.blocked_since = None
+            self.search('Blocked on the way to where the person was last seen')
             return
         if self.unstick_tries >= self.stuck_attempts:
             self.log_state(f'Still blocked after {self.unstick_tries} tries to get unstuck; '

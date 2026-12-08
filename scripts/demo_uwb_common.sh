@@ -1,13 +1,22 @@
-# Shared steps for the demo_uwb_*.sh demos (sourced, not run).
+# Shared steps for the demo_uwb_*.sh and errand demos (sourced, not run).
 # Everything a demo starts is stopped when it exits (Ctrl+C, or a failed step).
 # The robot is TIAGo unless the demo is run with robot:=turtlebot4.
+# The person is followed by UWB unless the demo is run with follow:=camera: then by the
+# camera (YOLO + depth + person_tracker), with the same follower and limits
+# (camera_follow.launch.py). The demo_camera_*.sh scripts do that.
 
 ROBOT=tiago
+FOLLOW=uwb
 for _arg in "$@"; do
     case "$_arg" in
         robot:=*) ROBOT=${_arg#robot:=} ;;
+        follow:=*) FOLLOW=${_arg#follow:=} ;;
     esac
 done
+case "$FOLLOW" in
+    uwb|camera) ;;
+    *) echo "follow:= must be uwb or camera, not '$FOLLOW'" >&2; exit 1 ;;
+esac
 
 # Build first, so the demo always runs this branch's code; it takes a few seconds when
 # nothing has changed. A package in install/ that this branch doesn't have was built on
@@ -40,9 +49,37 @@ SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="$(ros2 pkg prefix people_follower)/share/people_follower/config"
 DEMO_PIDS=()
 
-# demo_setup <name>: log folder log/<name>/, and clean-up on exit.
+if [ "$FOLLOW" = camera ]; then
+    # Set up YOLO the first time (or if a previous setup didn't finish): the Python
+    # environment and the person model. Several minutes and about 3 GB; later runs skip it.
+    if ! "$YOLO_VENV/bin/python3" -c 'import ultralytics' > /dev/null 2>&1 \
+            || [ ! -f "$PROJECT_ROOT/models/yolo26n.pt" ]; then
+        echo "Setting up YOLO for person detection (first run only, about 3 GB)..."
+        "$SCRIPTS/setup_yolo.sh" yolo26n.pt || { echo "YOLO setup failed" >&2; exit 1; }
+    fi
+fi
+
+# errand_runner's settings for how the person is followed: with the camera it has no
+# position for them while they're out of view, so it searches the house after an errand.
+if [ "$FOLLOW" = camera ]; then
+    ERRAND_ARGS=(-p person_topic:=/person/target_odom -p "uncertainty_topic:=''"
+                 -p search:=true -p follower:=person_follower)
+else
+    ERRAND_ARGS=()
+fi
+
+# demo_setup <name>: log folder log/<name>/, and clean-up on exit. With the camera,
+# demo_uwb_* becomes demo_camera_* (log/demo_camera_house/) and other names get _camera
+# (log/demo_errand_camera/), so camera runs never mix with UWB runs' logs.
 demo_setup() {
-    LOGS="$PROJECT_ROOT/log/$1"
+    local name=$1
+    if [ "$FOLLOW" = camera ]; then
+        case "$name" in
+            demo_uwb_*) name="demo_camera_${name#demo_uwb_}" ;;
+            *) name="${name}_camera" ;;
+        esac
+    fi
+    LOGS="$PROJECT_ROOT/log/$name"
     mkdir -p "$LOGS"
     trap demo_cleanup EXIT
     trap 'exit 0' INT TERM
@@ -71,7 +108,21 @@ demo_start_sim() {
 
 # demo_start_follower: undock (TurtleBot 4), then uwb_localizer + uwb_follower. Waits until the
 # localizer has calibrated the anchors (the person must stand still until then).
+# With the camera: YOLO + depth + person_tracker + person_follower; waits until the
+# tracker has picked the person to follow (the one within 3 m of the robot).
 demo_start_follower() {
+    if [ "$FOLLOW" = camera ]; then
+        echo "Undocking and starting the camera follower..."
+        "$SCRIPTS/launch_camera_follow.sh" > "$LOGS/follow.log" 2>&1 &
+        DEMO_PIDS+=($!)
+        for _ in $(seq 1 120); do grep -q 'Following person' "$LOGS/follow.log" && break; sleep 1; done
+        if ! grep -q 'Following person' "$LOGS/follow.log"; then
+            echo "The camera never found the person; see $LOGS/follow.log" >&2
+            exit 1
+        fi
+        echo "The camera has found the person; following them."
+        return
+    fi
     echo "Undocking and starting the UWB follower..."
     "$SCRIPTS/launch_follow.sh" > "$LOGS/follow.log" 2>&1 &
     DEMO_PIDS+=($!)
@@ -89,6 +140,6 @@ demo_watch() {
     echo "Demo running. Watch Gazebo; events below. Ctrl+C to stop."
     echo
     tail -n 0 -F "$LOGS/follow.log" "$@" 2>/dev/null | sed -u 's/\x1b\[[0-9;]*m//g' \
-        | grep --line-buffered -E '\[(uwb_localizer|uwb_follower|human_waypoints|human2_waypoints|object_detection_node|errand_runner)\]|^\[[0-9]+ s\]' \
+        | grep --line-buffered -E '\[(uwb_localizer|uwb_follower|person_tracker|person_follower|safety_guard|human_waypoints|human2_waypoints|object_detection_node|errand_runner)\]|^\[[0-9]+ s\]' \
         | sed -u -E 's/^\[[a-z0-9_]+-[0-9]+\] \[[A-Z]+\] \[[0-9.]+\] \[([a-z0-9_]+)\]: /  \1: /'
 }
