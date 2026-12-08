@@ -738,7 +738,8 @@ ros2 topic echo --once /scan --field ranges</code></pre>
       <tr><td><code>launch_errands.sh [args]</code></td><td><span class="tag info">errands</span></td><td>The house with AMCL + Nav2 on its map, then <code>errand_runner</code>. Options as <code>launch_sim.sh</code>, e.g. <code>x:= y:= yaw:=</code> (the initial pose follows). No UWB or following: for <code>--return</code> errands use <code>demo_errand.sh</code>.</td></tr>
       <tr><td><code>go_to.sh [--return] [--stay s] &lt;place&gt; | --list</code></td><td><span class="tag info">errands</span></td><td>Sends the robot on an errand by place name or alias; <code>--return</code> comes back to the person after. Ctrl+C cancels.</td></tr>
       <tr><td><code>demo_errand.sh [routine] [args]</code></td><td><span class="tag info">errands</span></td><td>The errand scenario end to end: following, the person's errand request, the errand and the return.</td></tr>
-      <tr><td><code>launch_person.sh [routine]</code></td><td><span class="tag ok">person</span></td><td>The person in <code>turtlebot4_house</code>, walking between named places through the doorways. Routines: tour, morning, day, errand.</td></tr>
+      <tr><td><code>demo_house_errand.sh [args]</code></td><td><span class="tag info">errands</span></td><td>The robot follows the person through every room of the house; back in the living room the person sends it to the kitchen and waits in the bedroom, and the robot finds them again. Checks that Nav2 came up and restarts the sim if it stalled.</td></tr>
+      <tr><td><code>launch_person.sh [routine]</code></td><td><span class="tag ok">person</span></td><td>The person in <code>turtlebot4_house</code>, walking between named places through the doorways. Routines: tour, morning, day, errand, house_errand.</td></tr>
       <tr><td><code>person_go_to.sh &lt;place&gt; | --routine &lt;name|stop&gt;</code></td><td><span class="tag ok">person</span></td><td>Tells a running <code>launch_person.sh</code> where to walk next, or which routine to start.</td></tr>
       <tr><td><code>map_house.sh [world] [name] [--gui] [--rviz]</code></td><td><span class="tag info">mapping</span></td><td>Maps a house with SLAM by driving TIAGo round every place in its places file, then saves, scores and rebuilds. About 15 minutes.</td></tr>
       <tr><td><code>world_to_map.py &lt;world&gt; [--keepout]</code></td><td><span class="tag info">mapping</span></td><td>Draws a map from the world file, or with <code>--keepout</code> the keepout mask of what the lidar can't see.</td></tr>
@@ -817,6 +818,11 @@ gz model -m human -p                      <span class="c"># person pose straight
   <p>The whole scenario in one command: the person asks for the kitchen and walks off to the
   bedroom; the robot does the errand, finds them by UWB and follows them again.</p>
 <pre><code>./scripts/demo_errand.sh                 <span class="c"># logs in log/demo_errand/</span></code></pre>
+  <p>The longer version starts with a tour: the robot follows the person through every room
+  (bedroom, dining room, kitchen, bathroom) and back to the living room. There the person sends
+  it to the kitchen and walks off to the bedroom to wait; the robot does the errand and finds
+  them again. About 7 minutes.</p>
+<pre><code>./scripts/demo_house_errand.sh           <span class="c"># logs in log/demo_house_errand/</span></code></pre>
   <p>Or step by step, in two terminals:</p>
 <pre><code>./scripts/launch_errands.sh              <span class="c"># sim + AMCL + Nav2 on the house map + errand_runner</span>
 ./scripts/go_to.sh --list                <span class="c"># every place, its room and other names</span>
@@ -826,7 +832,7 @@ gz model -m human -p                      <span class="c"># person pose straight
 <pre><code>./scripts/go_to.sh --return pills        <span class="c"># the pill bottle, then back to the person</span>
 ./scripts/go_to.sh --return --stay 10 glass</code></pre>
   <p>The person can walk routines or go to places too (start the house first):</p>
-<pre><code>./scripts/launch_person.sh morning       <span class="c"># routines: tour, morning, day, errand</span>
+<pre><code>./scripts/launch_person.sh morning       <span class="c"># routines: tour, morning, day, errand, house_errand</span>
 ./scripts/person_go_to.sh bedroom        <span class="c"># walk there (stops any routine)</span>
 ./scripts/person_go_to.sh --routine day
 ./scripts/person_go_to.sh --routine stop</code></pre>
