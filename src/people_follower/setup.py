@@ -24,11 +24,12 @@ setup(
     description='CS485 person-following robot',
     license='MIT',
     tests_require=['pytest'],
-    entry_points={
-        'console_scripts': [
-            # 'follower = people_follower.follower:main',
-            'human_waypoints = people_follower.human_waypoints:main',
-            'object_detection = people_follower.object_detection_node:main',
-        ],
-    },
+	entry_points={
+    		'console_scripts': [
+        # 'follower = people_follower.follower:main',
+       		 'human_waypoints = people_follower.human_waypoints:main',
+       		 'object_detection = people_follower.object_detection_node:main',
+       		 'room_context = people_follower.room_context_node:main',
+   		 ],
+	},
 )
