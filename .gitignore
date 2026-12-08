@@ -62,3 +62,13 @@ bags/
 # YOLO: Python environment and downloaded models (scripts/setup_yolo.sh)
 /.venv-yolo/
 /models/
+
+# EasyNav TIAGo sources cloned by scripts/fetch_tiago_source.sh
+src/external/
+
+# YOLO training outputs
+runs/
+datasets/
+
+# Jupyter autosaves
+.ipynb_checkpoints/

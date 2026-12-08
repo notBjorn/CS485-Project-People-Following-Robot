@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Score a person-following run against Gazebo's true poses (used by test_two_people.sh).
+"""Score a person-following run against Gazebo's true poses (used by the two-person demos).
 
 Reads the true poses of the robot and the people from Gazebo
-(/world/<world>/dynamic_pose/info), and the follower's chosen target from
-/person/target (base_link). While the run lasts it:
+(/world/<world>/dynamic_pose/info), and the follower's chosen target, a PointStamped in
+base_link on --target-topic (/uwb/person for UWB, /person/target for the camera). While the
+run lasts it:
   - starts the second person walking (a command given with --start-cmd) once the
     target person comes within --start-radius of --start-at,
   - ends the run once the target reaches the end area (--end-x-below, --end-y-below),
@@ -95,7 +96,7 @@ class FollowTest(Node):
         self.started_other = None
         self.ended = None
         self.hazard_msgs = 0
-        self.create_subscription(PointStamped, '/person/target', self.on_target, 10)
+        self.create_subscription(PointStamped, args.target_topic, self.on_target, 10)
         self.create_subscription(HazardDetectionVector, '/hazard_detection', self.on_hazard,
                                  qos_profile_sensor_data)
         self.create_timer(0.1, self.sample)
@@ -202,6 +203,8 @@ def main():
     parser.add_argument('--start-cmd', default='')
     parser.add_argument('--end-x-below', type=float, default=-2.0)
     parser.add_argument('--end-y-below', type=float, default=-2.0)
+    parser.add_argument('--target-topic', default='/uwb/person',
+                        help="the follower's target (geometry_msgs/PointStamped, base_link)")
     parser.add_argument('--match-radius', type=float, default=1.0,
                         help='the target counts as a person when within this of their true '
                              'position (m)')

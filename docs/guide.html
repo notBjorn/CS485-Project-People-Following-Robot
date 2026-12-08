@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CS485 Robot Guide</title>
-<meta name="description" content="How to set up, run, troubleshoot and understand the CS485 people-following TurtleBot 4 simulation.">
+<meta name="description" content="How to set up, run, troubleshoot and understand the CS485 people-following TIAGo / TurtleBot 4 simulation.">
 <!--
   HOW TO UPDATE THIS FILE
   - It's one self-contained file: no build step, no internet needed. Open it in a browser.
@@ -389,9 +389,9 @@ footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--border
   <div class="meta">
     <span class="pill">ROS 2 <b>Jazzy</b></span>
     <span class="pill">Gazebo <b>Harmonic</b></span>
-    <span class="pill">Robot <b>TurtleBot 4</b></span>
+    <span class="pill">Robot <b>TIAGo</b> or <b>TurtleBot 4</b></span>
     <span class="pill">Ubuntu <b>24.04</b></span>
-    <span class="pill">Last updated <b>2026-11-03</b></span>
+    <span class="pill">Last updated <b>2026-12-05</b></span>
   </div>
   <svg class="deco" width="230" height="140" viewBox="0 0 230 140" aria-hidden="true">
     <path d="M10 120 C 60 120, 70 60, 120 60 S 190 30, 220 20" stroke="var(--accent)" stroke-width="2.5" fill="none" stroke-dasharray="6 6" class="d-flow"/>
@@ -443,7 +443,8 @@ footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--border
         <div class="term"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>Terminal 2 · keep focused</span></div>
           <pre><code>./scripts/launch_teleop.sh</code></pre></div>
       </div>
-      <p>Same keys as above. The TurtleBot 4 base takes <em>stamped</em> velocity commands, and the script sets that up for you.</p>
+      <p>Same keys as above. Both robots take <em>stamped</em> velocity commands on <code>/cmd_vel</code>, and the script sets that up for you.
+      Add <code>robot:=turtlebot4</code> to the simulation command to drive the TurtleBot 4 instead of TIAGo.</p>
     </div>
     <div class="tabpanel">
       <p>Navigation needs a saved map. warehouse, maze and depot ship with one. <code>box_room</code> and
@@ -464,6 +465,37 @@ footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--border
   <p>With a simulation running, this reports sensor rates, whether the robot is localized, and which navigation nodes are up:</p>
   <pre><code>./scripts/check_sim.sh</code></pre>
   <p>To stop: press <kbd>Ctrl</kbd>+<kbd>C</kbd> in each terminal. If something is left behind, run <code>./scripts/kill_sim.sh</code>.</p>
+</section>
+
+<!-- =============================================================== -->
+<section id="robots">
+  <h2>Robots: TIAGo and TurtleBot 4</h2>
+  <p>Every launch, demo and mapping script takes <code>robot:=tiago</code> (the default) or <code>robot:=turtlebot4</code>, e.g.
+  <code>./scripts/demo_uwb_follow.sh robot:=turtlebot4</code>. Both carry UWB anchors 1–4 and the rest of the project sees the same
+  topics on both, so teleop, UWB following, auto-mapping and navigation don't change. <code>launch_follow.sh</code>,
+  <code>auto_map.sh</code> and <code>nav_automation_node</code> check which robot is running and only undock the TurtleBot 4.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>TIAGo</th><th>TurtleBot 4</th></tr></thead>
+    <tbody>
+      <tr><td>Drive</td><td><code>/cmd_vel</code> (TwistStamped), relayed to <code>/mobile_base_controller/cmd_vel</code></td><td><code>/cmd_vel</code> (TwistStamped)</td></tr>
+      <tr><td>Odometry</td><td><code>/odom</code>, relayed from <code>/mobile_base_controller/odom</code></td><td><code>/odom</code></td></tr>
+      <tr><td>2D laser</td><td><code>/scan</code>, SICK TIM571, 25 m, at the front of the base</td><td><code>/scan</code>, RPLIDAR, 12 m</td></tr>
+      <tr><td>Camera</td><td><code>/head_front_camera/rgb/image_raw</code> + depth (on the head)</td><td><code>/oakd/rgb/preview/image_raw</code> + depth</td></tr>
+      <tr><td>UWB anchors</td><td>on the base, 0.30 m above the floor, 0.30 m apart (<code>urdf/tiago_uwb.urdf.xacro</code>)</td><td>on the top plate, 0.17 m apart (<code>urdf/turtlebot4_uwb.urdf.xacro</code>)</td></tr>
+      <tr><td>Follow distance</td><td>0.7 m (base 0.54 m across)</td><td>0.5 m</td></tr>
+      <tr><td>SLAM / AMCL / Nav2</td><td>stock Jazzy parameters + <code>config/tiago/*_overrides.yaml</code></td><td>TurtleBot 4's own launch files</td></tr>
+      <tr><td>Docking</td><td>none</td><td>yes</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Where TIAGo comes from</h3>
+  <p>PAL Robotics' own TIAGo simulation only supports ROS 2 Humble with Gazebo Classic. We use the Gazebo Harmonic
+  port in the EasyNav playgrounds: <code>easynav_playground_tiago_description</code> (URDF, meshes, ros2_control
+  controllers) and <code>easynav_playground_tiago_worlds</code> (its ROS ↔ Gazebo bridge config). EasyNav itself
+  is not used; navigation is still Nav2.</p>
+  <p><code>tiago.launch.py</code> spawns that robot, with UWB anchors added, into our worlds: it adds Gazebo's Sensors, Imu and
+  ForceTorque systems to a temporary copy of the world when they are missing, starts every controller, reuses the EasyNav bridge
+  config with <code>/scan_raw</code> renamed to <code>/scan</code>, and runs <code>tiago_base_relay</code> for <code>/cmd_vel</code>
+  and <code>/odom</code>. Tune TIAGo's Nav2 or SLAM in <code>src/people_follower/config/tiago/</code>, then <code>./scripts/build.sh</code>.</p>
 </section>
 
 <!-- =============================================================== -->
@@ -501,7 +533,10 @@ sudo rosdep init &amp;&amp; rosdep update</code></pre>
 <pre><code>git clone git@github.com:notBjorn/CS485-Project-People-Following-Robot.git
 cd CS485-Project-People-Following-Robot
 git switch person-world      <span class="c"># or main once things are merged</span>
-./scripts/build.sh</code></pre></li>
+./scripts/build.sh</code></pre>
+          <p>If <code>build.sh</code> ends with a warning that TIAGo's model is not installed, run
+          <code>sudo apt install ros-jazzy-easynav-playground-tiago-worlds</code>, or build it from source with
+          <code>./scripts/fetch_tiago_source.sh</code>.</p></li>
         <li><b>Pre-download the person model</b> <span class="tag info">once</span>
 <pre><code>source /opt/ros/jazzy/setup.bash
 gz fuel download -u "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Standing person"</code></pre></li>
@@ -700,6 +735,15 @@ ros2 topic echo --once /scan --field ranges</code></pre>
       <tr><td><code>launch_nav_node.sh [-p k:=v]</code></td><td><span class="tag info">nav</span></td><td>Runs <code>nav_automation_node</code> against a running <code>launch_nav.sh</code>. Parameters: <code>goal_x goal_y initial_x initial_y …</code></td></tr>
       <tr><td><code>set_initial_pose.sh [x] [y] [deg]</code></td><td><span class="tag info">nav</span></td><td>Tells AMCL where the robot is, like RViz's "2D Pose Estimate".</td></tr>
       <tr><td><code>send_goal.sh &lt;x&gt; &lt;y&gt; [deg]</code></td><td><span class="tag info">nav</span></td><td>Sends a single Nav2 goal from the terminal and shows progress.</td></tr>
+      <tr><td><code>launch_errands.sh [args]</code></td><td><span class="tag info">errands</span></td><td>The house with AMCL + Nav2 on its map, then <code>errand_runner</code>. Options as <code>launch_sim.sh</code>, e.g. <code>x:= y:= yaw:=</code> (the initial pose follows). No UWB or following: for <code>--return</code> errands use <code>demo_errand.sh</code>.</td></tr>
+      <tr><td><code>go_to.sh [--return] [--stay s] &lt;place&gt; | --list</code></td><td><span class="tag info">errands</span></td><td>Sends the robot on an errand by place name or alias; <code>--return</code> comes back to the person after. Ctrl+C cancels.</td></tr>
+      <tr><td><code>demo_errand.sh [routine] [args]</code></td><td><span class="tag info">errands</span></td><td>The errand scenario end to end: following, the person's errand request, the errand and the return.</td></tr>
+      <tr><td><code>demo_house_errand.sh [args]</code></td><td><span class="tag info">errands</span></td><td>The robot follows the person through every room of the house; back in the living room the person sends it to the kitchen and waits in the bedroom, and the robot finds them again. Checks that Nav2 came up and restarts the sim if it stalled.</td></tr>
+      <tr><td><code>launch_person.sh [routine]</code></td><td><span class="tag ok">person</span></td><td>The person in <code>turtlebot4_house</code>, walking between named places through the doorways. Routines: tour, morning, day, errand, house_errand.</td></tr>
+      <tr><td><code>person_go_to.sh &lt;place&gt; | --routine &lt;name|stop&gt;</code></td><td><span class="tag ok">person</span></td><td>Tells a running <code>launch_person.sh</code> where to walk next, or which routine to start.</td></tr>
+      <tr><td><code>map_house.sh [world] [name] [--gui] [--rviz]</code></td><td><span class="tag info">mapping</span></td><td>Maps a house with SLAM by driving TIAGo round every place in its places file, then saves, scores and rebuilds. About 15 minutes.</td></tr>
+      <tr><td><code>world_to_map.py &lt;world&gt; [--keepout]</code></td><td><span class="tag info">mapping</span></td><td>Draws a map from the world file, or with <code>--keepout</code> the keepout mask of what the lidar can't see.</td></tr>
+      <tr><td><code>score_map.py &lt;map.yaml&gt; [world] [--min 0.9]</code></td><td><span class="tag info">mapping</span></td><td>Share of a map's wall cells that lie on the world's walls and furniture (a good SLAM map: over 90%).</td></tr>
       <tr><td><code>check_sim.sh</code></td><td><span class="tag warn">debug</span></td><td>Health check: sensor topics and rates, the map → base_link transform, and Nav2 node states.</td></tr>
       <tr><td><code>record_bag.sh [name] [--no-camera]</code></td><td><span class="tag warn">debug</span></td><td>Records sensors, TF, commands and nav topics to <code>bags/</code> (git-ignored). Replay with <code>ros2 bag play bags/&lt;dir&gt; --clock</code>.</td></tr>
       <tr><td><code>env.sh</code></td><td><span class="tag">sourced</span></td><td>Not run directly. Use <code>source scripts/env.sh</code> in a terminal to use <code>ros2</code> by hand on domain 30.</td></tr>
@@ -760,6 +804,106 @@ gz model -m human -p                      <span class="c"># person pose straight
   </ol>
   <div class="callout warn"><span class="ic">!</span><p>Not yet verified end to end. The warehouse test on the WSL laptop
   was stopped during the first-time model download, and the WSL lidar issue blocks localization there anyway. Try it first on the lab machine.</p></div>
+</section>
+
+<!-- =============================================================== -->
+<section id="errands">
+  <h2>Errands: send the robot to a place</h2>
+  <p>In <code>turtlebot4_house</code>, TIAGo can run errands: drive to a named place (the kitchen,
+  the pill bottle), stay there a moment, then come back to the person and follow them again.
+  Errands are separate from following. An errand pauses the follower, Nav2 drives, and the
+  follower takes over again once the robot is back with the person.</p>
+
+  <h3 id="errands-try">Try it</h3>
+  <p>The whole scenario in one command: the person asks for the kitchen and walks off to the
+  bedroom; the robot does the errand, finds them by UWB and follows them again.</p>
+<pre><code>./scripts/demo_errand.sh                 <span class="c"># logs in log/demo_errand/</span></code></pre>
+  <p>The longer version starts with a tour: the robot follows the person through every room
+  (bedroom, dining room, kitchen, bathroom) and back to the living room. There the person sends
+  it to the kitchen and walks off to the bedroom to wait; the robot does the errand and finds
+  them again. About 7 minutes.</p>
+<pre><code>./scripts/demo_house_errand.sh           <span class="c"># logs in log/demo_house_errand/</span></code></pre>
+  <p>Or step by step, in two terminals:</p>
+<pre><code>./scripts/launch_errands.sh              <span class="c"># sim + AMCL + Nav2 on the house map + errand_runner</span>
+./scripts/go_to.sh --list                <span class="c"># every place, its room and other names</span>
+./scripts/go_to.sh kitchen               <span class="c"># drive there and stop</span></code></pre>
+  <p>Coming back to the person (<code>--return</code>) needs the UWB localizer and the follower too, which
+  <code>demo_errand.sh</code> starts. While the demo runs, send more errands from another terminal:</p>
+<pre><code>./scripts/go_to.sh --return pills        <span class="c"># the pill bottle, then back to the person</span>
+./scripts/go_to.sh --return --stay 10 glass</code></pre>
+  <p>The person can walk routines or go to places too (start the house first):</p>
+<pre><code>./scripts/launch_person.sh morning       <span class="c"># routines: tour, morning, day, errand, house_errand</span>
+./scripts/person_go_to.sh bedroom        <span class="c"># walk there (stops any routine)</span>
+./scripts/person_go_to.sh --routine day
+./scripts/person_go_to.sh --routine stop</code></pre>
+
+  <h3 id="errands-places">Places</h3>
+  <p><code>config/places_turtlebot4_house.yaml</code> holds the rooms and the places, shared by the
+  robot's errands and the person's routes. A place is a spot to stand, in world coordinates
+  (the same as the map's), at least 0.5 m from walls and furniture:</p>
+<pre><code>  kitchen:
+    x: 10.4
+    y: 0.2
+    yaw: 0                       <span class="c"># degrees; 0 = east, 90 = north</span>
+    aliases: [fridge, counter]
+  glass:                         <span class="c"># an object: its spot faces it</span>
+    x: 10.8
+    y: -0.75
+    yaw: -90
+    object: [10.8, -1.6, 0.85]   <span class="c"># where the object itself is</span>
+    aliases: [cup, water, drink]</code></pre>
+  <p>To add a place: add an entry, run <code>./scripts/build.sh</code>, and run the tests
+  (<code>colcon test --packages-select people_follower</code>). They check that every place is
+  clear of the furniture and reachable on the map. Routines are in
+  <code>config/routines_turtlebot4_house.yaml</code>.</p>
+
+  <h3 id="errands-map">The house map</h3>
+  <ol class="steps">
+    <li><b>Map</b> <code>./scripts/map_house.sh</code> (about 15 minutes, no help needed) drives TIAGo slowly round every place
+      with SLAM, saves <code>maps/turtlebot4_house.yaml/.pgm</code>, and scores it against the world file: at least 90% of its wall
+      cells must lie on the world's walls. <code>--gui --rviz</code> to watch.</li>
+    <li><b>Keepout mask</b> <code>./scripts/world_to_map.py turtlebot4_house --keepout</code> writes
+      <code>maps/turtlebot4_house_keepout.*</code>: what the robot could hit but its base lidar can't see (the table top, chair seats),
+      grown by the robot's size. With Nav2, TIAGo's launch loads it into both costmaps when it's next to the map.</li>
+    <li><b>Commit</b> the map and mask files, after <code>./scripts/build.sh</code>.</li>
+  </ol>
+  <div class="callout info"><span class="ic">i</span><p>Why not <code>auto_map.sh</code> for the house: with Nav2 exploring, SLAM laid rooms
+  down twice at different angles (<code>docs/slam_before_after.png</code>). <code>map_house.sh</code> runs SLAM alone, drives slowly,
+  and moves the person out of the house first.</p></div>
+
+  <h3 id="errands-how">How an errand runs</h3>
+  <ol class="steps">
+    <li><b>Ask</b> <code>go_to.sh</code> sends a <code>GoToPlace</code> goal to <code>errand_runner</code>; the person asks on <code>/errand/request</code>.</li>
+    <li><b>Pause following</b> <code>/uwb_follower/enable</code> (false).</li>
+    <li><b>Drive</b> a Nav2 <code>navigate_to_pose</code> goal to the place, facing its yaw; then stay <code>stay_s</code> seconds.
+      Nav2 keeps out of a <b>no-go circle round the person</b>: no part of the robot within 0.5 m of where UWB puts them, with a
+      fading cost for another 0.5 m (<code>person_keepout</code>). It's left out while the UWB estimate is unsure, and never covers the robot itself.</li>
+    <li><b>Come back</b> to a free spot 1 m from the person's UWB position, in plain view of them, re-aiming if they've moved. It hands over
+      within 1.5 m, once the UWB estimate is steady.</li>
+    <li><b>Follow again</b> <code>/uwb_follower/clear_trail</code>, then <code>/uwb_follower/enable</code> (true). If the errand fails, following comes back on anyway.</li>
+  </ol>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Name</th><th>Kind</th><th>What for</th></tr></thead>
+    <tbody>
+      <tr><td><code>/errand_runner/go_to_place</code></td><td>action <code>GoToPlace</code></td><td>Run an errand. Goal: <code>place</code>, <code>return_to_person</code>, <code>stay_s</code>. Feedback: state and distance left.</td></tr>
+      <tr><td><code>/errand/request</code></td><td>topic <code>std_msgs/String</code></td><td>The person asks for an errand (always returns to them).</td></tr>
+      <tr><td><code>/errand/status</code></td><td>topic <code>std_msgs/String</code></td><td>What the errand runner is doing, in words.</td></tr>
+      <tr><td><code>/navigate_to_pose</code></td><td>action (Nav2)</td><td>The drive itself.</td></tr>
+      <tr><td><code>/uwb_follower/enable</code>, <code>/uwb_follower/clear_trail</code></td><td>services</td><td>Pause and resume following.</td></tr>
+      <tr><td><code>/uwb/person_odom</code>, <code>/uwb/person_uncertainty</code></td><td>topics</td><td>Where the person is, and how sure the UWB localizer is.</td></tr>
+      <tr><td><code>/keepout_filter_mask</code></td><td>topic <code>OccupancyGrid</code></td><td>The keepout mask from <code>person_keepout</code>: the map's mask (table top, chair seats) plus the person's no-go circle.
+        Nav2 reads it in both costmaps; it also keeps the return spot out from under the table.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="errands-limits">Known limits</h3>
+  <ul>
+    <li>Through walls, the UWB localizer reports less error than it has (3.3 m off while it said 0.8 m, from the kitchen). The errand
+      runner copes: it snaps estimates off the floor onto it, and hands over only when the estimate is steady.</li>
+    <li>The person's no-go circle follows their UWB estimate, so it's only as good as that estimate. When it's unsure (through walls),
+      the circle is left out and Nav2 sees the person only by lidar, with the same 0.3 m margin as furniture.</li>
+    <li>The map, places, keepout mask and routines exist for <code>turtlebot4_house</code> only, and the keepout mask for TIAGo only.</li>
+  </ul>
 </section>
 
 <!-- =============================================================== -->
@@ -946,6 +1090,14 @@ exit</code></pre></div>
 <section id="changelog">
   <h2>Changelog</h2>
   <div class="timeline">
+    <div class="ev major"><time>2026-12-05</time><h4>Errands</h4>
+      <p>The robot runs errands to named places and comes back to the person (<code>errand_runner</code>, <code>go_to.sh</code>,
+      <code>demo_errand.sh</code>); the person walks routines in <code>turtlebot4_house</code>. The house map is now made with SLAM
+      (<code>map_house.sh</code>), plus a keepout mask for what the lidar can't see, and Nav2's controller is tuned for TIAGo in the house.
+      See <a href="#errands">Errands</a>. <span class="muted">(feature/go-to-place)</span></p></div>
+    <div class="ev major"><time>2026-11-17</time><h4>TIAGo</h4>
+      <p>TIAGo (Gazebo Harmonic port from the EasyNav playgrounds, with UWB anchors) is the default robot; <code>robot:=turtlebot4</code>
+      keeps the TurtleBot 4. UWB following, auto-mapping, the demos and <code>nav_automation_node</code> work on both. <span class="muted">(TIAGo_uwb)</span></p></div>
     <div class="ev major"><time>2026-11-03</time><h4>Waypoint walking for the person</h4>
       <p><code>human_waypoints</code> node + <code>launch_human_waypoints.sh</code>; the person now publishes odometry and faces its walking direction. <span class="muted">(person-world · 28416c6)</span></p></div>
     <div class="ev major"><time>2026-11-03</time><h4>person_world</h4>
