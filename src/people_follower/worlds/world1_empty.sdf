@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <!-- World 1 (paper Sec. II-A): empty house shell. ROS 2 Jazzy / Gazebo Harmonic, primitives only.
+       House interior 10 x 8 m: living (SW), dining (SE), bedroom (NW), bathroom (NE); each room has
+       its own floor colour. No furniture: layout and floor colour are the only room cues.
+       Door thresholds: 1.5 cm high, 12 cm flat top, 10 cm ramps (~8.5 deg) each side.
+       Rebuilt from Madalynn Hein's turtlebot4_house.sdf (commit a4407a6, 2026-11-14) by removing every
+       furniture and small-object shape, keeping walls, floors and thresholds (26 visuals / 23 collisions). Collision names get a _collision suffix so they differ from the visuals' (SDF needs unique names).
+       House is offset so the world origin (default robot spawn) is open living-room floor. -->
+  <world name="world1_empty">
+    <physics name="default_physics" type="ignored">
+      <max_step_size>0.003</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
+
+    <gravity>0 0 -9.8</gravity>
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.75 0.8 0.85 1</background>
+      <shadows>true</shadows>
+    </scene>
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.4 0.3 -0.9</direction>
+    </light>
+
+    <model name="turtlebot4_house">
+      <static>true</static>
+      <pose>3.6 2.0 0 0 0 0</pose>
+      <link name="house">
+      <visual name="floor_bathroom"><pose>3.5000 2.0000 -0.0100 0 0 0</pose><geometry><box><size>3.0000 4.0000 0.0200</size></box></geometry><material><ambient>0.800 0.850 0.880 1</ambient><diffuse>0.800 0.850 0.880 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="floor_bedroom"><pose>-1.5000 2.0000 -0.0100 0 0 0</pose><geometry><box><size>7.0000 4.0000 0.0200</size></box></geometry><material><ambient>0.450 0.500 0.600 1</ambient><diffuse>0.450 0.500 0.600 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="floor_dining"><pose>2.5000 -2.0000 -0.0100 0 0 0</pose><geometry><box><size>5.0000 4.0000 0.0200</size></box></geometry><material><ambient>0.620 0.480 0.300 1</ambient><diffuse>0.620 0.480 0.300 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="floor_living"><pose>-2.5000 -2.0000 -0.0100 0 0 0</pose><geometry><box><size>5.0000 4.0000 0.0200</size></box></geometry><material><ambient>0.550 0.400 0.250 1</ambient><diffuse>0.550 0.400 0.250 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_bathroom_door_top"><pose>3.4500 0.0000 0.0025 0.0000 0.0000 0.0000</pose><geometry><box><size>0.1200 0.3200 0.0250</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_bathroom_door_rampA"><pose>3.3415 0.0000 -0.0024 0.0000 -0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_bathroom_door_rampB"><pose>3.5585 0.0000 -0.0024 0.0000 0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_bedroom_door_top"><pose>-2.5500 0.0000 0.0025 0.0000 0.0000 0.0000</pose><geometry><box><size>0.1200 0.3200 0.0250</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_bedroom_door_rampA"><pose>-2.6585 0.0000 -0.0024 0.0000 -0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_bedroom_door_rampB"><pose>-2.4415 0.0000 -0.0024 0.0000 0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_dining_arch_top"><pose>0.0000 -2.0000 0.0025 0.0000 0.0000 0.0000</pose><geometry><box><size>0.3200 0.1200 0.0250</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_dining_arch_rampA"><pose>0.0000 -2.1085 -0.0024 0.1489 0.0000 0.0000</pose><geometry><box><size>0.3200 0.1011 0.0200</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="threshold_dining_arch_rampB"><pose>0.0000 -1.8915 -0.0024 -0.1489 0.0000 0.0000</pose><geometry><box><size>0.3200 0.1011 0.0200</size></box></geometry><material><ambient>0.200 0.200 0.200 1</ambient><diffuse>0.200 0.200 0.200 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_bed_bath_0"><pose>2.0000 2.0300 1.2500 0 0 0</pose><geometry><box><size>0.1200 3.9400 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_east_0"><pose>5.0750 0.0000 1.2500 0 0 0</pose><geometry><box><size>0.1500 8.0000 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_living_dining_0"><pose>0.0000 -3.3000 1.2500 0 0 0</pose><geometry><box><size>0.1200 1.4000 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_living_dining_1"><pose>0.0000 -0.7300 1.2500 0 0 0</pose><geometry><box><size>0.1200 1.3400 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_living_dining_lintel0"><pose>0.0000 -2.0000 2.3000 0 0 0</pose><geometry><box><size>0.1200 1.2000 0.4000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_mid_0"><pose>-4.0000 0.0000 1.2500 0 0 0</pose><geometry><box><size>2.0000 0.1200 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_mid_1"><pose>0.4500 0.0000 1.2500 0 0 0</pose><geometry><box><size>5.1000 0.1200 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_mid_2"><pose>4.4500 0.0000 1.2500 0 0 0</pose><geometry><box><size>1.1000 0.1200 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_mid_lintel0"><pose>-2.5500 0.0000 2.3000 0 0 0</pose><geometry><box><size>0.9000 0.1200 0.4000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_mid_lintel1"><pose>3.4500 0.0000 2.3000 0 0 0</pose><geometry><box><size>0.9000 0.1200 0.4000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_north_0"><pose>0.0000 4.0750 1.2500 0 0 0</pose><geometry><box><size>10.3000 0.1500 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_south_0"><pose>0.0000 -4.0750 1.2500 0 0 0</pose><geometry><box><size>10.3000 0.1500 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <visual name="wall_west_0"><pose>-5.0750 0.0000 1.2500 0 0 0</pose><geometry><box><size>0.1500 8.0000 2.5000</size></box></geometry><material><ambient>0.850 0.840 0.800 1</ambient><diffuse>0.850 0.840 0.800 1</diffuse><specular>0.1 0.1 0.1 1</specular></material></visual>
+      <collision name="floor_collision"><pose>0.0000 0.0000 -0.0500 0 0 0</pose><geometry><box><size>10.3000 8.3000 0.1000</size></box></geometry></collision>
+      <collision name="threshold_bathroom_door_top_collision"><pose>3.4500 0.0000 0.0025 0.0000 0.0000 0.0000</pose><geometry><box><size>0.1200 0.3200 0.0250</size></box></geometry></collision>
+      <collision name="threshold_bathroom_door_rampA_collision"><pose>3.3415 0.0000 -0.0024 0.0000 -0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry></collision>
+      <collision name="threshold_bathroom_door_rampB_collision"><pose>3.5585 0.0000 -0.0024 0.0000 0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry></collision>
+      <collision name="threshold_bedroom_door_top_collision"><pose>-2.5500 0.0000 0.0025 0.0000 0.0000 0.0000</pose><geometry><box><size>0.1200 0.3200 0.0250</size></box></geometry></collision>
+      <collision name="threshold_bedroom_door_rampA_collision"><pose>-2.6585 0.0000 -0.0024 0.0000 -0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry></collision>
+      <collision name="threshold_bedroom_door_rampB_collision"><pose>-2.4415 0.0000 -0.0024 0.0000 0.1489 0.0000</pose><geometry><box><size>0.1011 0.3200 0.0200</size></box></geometry></collision>
+      <collision name="threshold_dining_arch_top_collision"><pose>0.0000 -2.0000 0.0025 0.0000 0.0000 0.0000</pose><geometry><box><size>0.3200 0.1200 0.0250</size></box></geometry></collision>
+      <collision name="threshold_dining_arch_rampA_collision"><pose>0.0000 -2.1085 -0.0024 0.1489 0.0000 0.0000</pose><geometry><box><size>0.3200 0.1011 0.0200</size></box></geometry></collision>
+      <collision name="threshold_dining_arch_rampB_collision"><pose>0.0000 -1.8915 -0.0024 -0.1489 0.0000 0.0000</pose><geometry><box><size>0.3200 0.1011 0.0200</size></box></geometry></collision>
+      <collision name="wall_bed_bath_0_collision"><pose>2.0000 2.0300 1.2500 0 0 0</pose><geometry><box><size>0.1200 3.9400 2.5000</size></box></geometry></collision>
+      <collision name="wall_east_0_collision"><pose>5.0750 0.0000 1.2500 0 0 0</pose><geometry><box><size>0.1500 8.0000 2.5000</size></box></geometry></collision>
+      <collision name="wall_living_dining_0_collision"><pose>0.0000 -3.3000 1.2500 0 0 0</pose><geometry><box><size>0.1200 1.4000 2.5000</size></box></geometry></collision>
+      <collision name="wall_living_dining_1_collision"><pose>0.0000 -0.7300 1.2500 0 0 0</pose><geometry><box><size>0.1200 1.3400 2.5000</size></box></geometry></collision>
+      <collision name="wall_living_dining_lintel0_collision"><pose>0.0000 -2.0000 2.3000 0 0 0</pose><geometry><box><size>0.1200 1.2000 0.4000</size></box></geometry></collision>
+      <collision name="wall_mid_0_collision"><pose>-4.0000 0.0000 1.2500 0 0 0</pose><geometry><box><size>2.0000 0.1200 2.5000</size></box></geometry></collision>
+      <collision name="wall_mid_1_collision"><pose>0.4500 0.0000 1.2500 0 0 0</pose><geometry><box><size>5.1000 0.1200 2.5000</size></box></geometry></collision>
+      <collision name="wall_mid_2_collision"><pose>4.4500 0.0000 1.2500 0 0 0</pose><geometry><box><size>1.1000 0.1200 2.5000</size></box></geometry></collision>
+      <collision name="wall_mid_lintel0_collision"><pose>-2.5500 0.0000 2.3000 0 0 0</pose><geometry><box><size>0.9000 0.1200 0.4000</size></box></geometry></collision>
+      <collision name="wall_mid_lintel1_collision"><pose>3.4500 0.0000 2.3000 0 0 0</pose><geometry><box><size>0.9000 0.1200 0.4000</size></box></geometry></collision>
+      <collision name="wall_north_0_collision"><pose>0.0000 4.0750 1.2500 0 0 0</pose><geometry><box><size>10.3000 0.1500 2.5000</size></box></geometry></collision>
+      <collision name="wall_south_0_collision"><pose>0.0000 -4.0750 1.2500 0 0 0</pose><geometry><box><size>10.3000 0.1500 2.5000</size></box></geometry></collision>
+      <collision name="wall_west_0_collision"><pose>-5.0750 0.0000 1.2500 0 0 0</pose><geometry><box><size>0.1500 8.0000 2.5000</size></box></geometry></collision>
+      </link>
+    </model>
+  </world>
+</sdf>
