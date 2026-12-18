@@ -91,8 +91,6 @@ Results go to `results/`. The summary scripts use the YOLO environment's Python.
 | RGB baseline (IV-A, Table II, Fig. 2) | `./scripts/rgb_baseline.sh` | `.venv-yolo/bin/python3 scripts/analyze_baseline.py` |
 | Team test, UWB vs. RGB (IV-C, Table V, Fig. 4) | `FOLLOW=uwb ./scripts/rgb_baseline.sh` | `.venv-yolo/bin/python3 scripts/analyze_team.py` |
 | Room context in Worlds 1-3 (IV-B, Table III, Fig. 3) | `./scripts/room_eval.sh` | `.venv-yolo/bin/python3 scripts/analyze_rooms.py` |
-| Real-photo benchmark (IV-B, Table IV) | [command] | [command] |
-| Costmap for errands (IV-D, Fig. 5) | [command] | [command] |
 
 `rgb_baseline.sh` and `room_eval.sh` run 10 runs per condition or world; add a number
 for a quick pilot, e.g. `./scripts/rgb_baseline.sh 1`.
@@ -103,8 +101,8 @@ for a quick pilot, e.g. `./scripts/rgb_baseline.sh 1`.
 |---|---|---|
 | Julian Contreras | Integration and testing; UWB localiser and follower tuning, collision avoidance; UWB vs. RGB team test | `src/people_follower/people_follower/uwb_localizer.py`, `uwb_follower.py`; `scripts/rgb_baseline.sh`, `scripts/analyze_team.py` |
 | Rishav Sharma | Simulated person, errands with Nav2, SLAM house map, keepout mask and personal-space circle; repository and setup | `human_waypoints.py`, `errand_runner.py`, `person_keepout.py`; `src/people_follower/maps/`; `scripts/build.sh` |
-| Madalynn Hein | The three Gazebo worlds; room context evaluation | `src/people_follower/worlds/world1_empty.sdf`, `world2_furnished.sdf`, `world3_kitchen.sdf`; [files] |
-| Jefferson Pinargote | Room context node, YOLO26n detection and rule scoring; real-photo benchmark | `room_context_node.py`, `object_detection_node.py`; `notebooks/object_detection/`; [files] |
+| Madalynn Hein | The three Gazebo worlds; room context evaluation | `src/people_follower/worlds/world1_empty.sdf`, `world2_furnished.sdf`, `world3_kitchen.sdf` |
+| Jefferson Pinargote | Room context node, YOLO26n detection and rule scoring; real-photo benchmark | `room_context_node.py`, `object_detection_node.py`; `notebooks/object_detection/` |
 
 ## More
 
