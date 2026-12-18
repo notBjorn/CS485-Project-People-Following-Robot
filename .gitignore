@@ -72,3 +72,6 @@ datasets/
 
 # Jupyter autosaves
 .ipynb_checkpoints/
+
+# Baseline evaluation: bags are large, share a link instead
+results/*/bags/
