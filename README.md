@@ -68,7 +68,7 @@ Ctrl+C stops everything.
 Other demos:
 
 ```bash
-./scripts/demo_errand.sh           # follow, then an errand to the kitchen and back to the person
+./scripts/demo_house_errand.sh     # follow, then an errand to the kitchen and back to the person
 ```
 
 ```bash
