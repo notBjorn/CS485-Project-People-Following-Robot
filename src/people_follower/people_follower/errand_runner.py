@@ -1,5 +1,5 @@
 """Run errands: drive the robot to named places (rooms and objects) with Nav2, then
-optionally back to the person, and hand over to UWB following.
+optionally back to the person, and hand over to following (UWB or camera).
 
 Places come from config/places_<world>.yaml (people_follower/places.py): rooms such as
 kitchen or bedroom, and objects such as pill_bottle, by name or alias ("pills"). The
@@ -33,12 +33,25 @@ An errand:
        there and the person isn't close, or Nav2 can't get there, it aims again with the
        latest estimate, up to 3 Nav2 goals; then the follower takes over if the robot got
        there, and the errand fails if Nav2 never could.
+       With the camera instead of UWB (search true), the robot can't know where the
+       person went while it was away, so it looks for them first (see Searching, below),
+       then comes back to them as above, with the camera's position of them.
     4. Hands over once within handover_m of the person, with nothing on the map between
        them and an estimate no more uncertain than handover_uncertainty_m: stops Nav2, clears the follower's old trail (/uwb_follower/clear_trail) and
        turns following back on. If the errand fails or is cancelled, following is turned
        back on too (trail cleared), so a failure never leaves the robot switched off.
        Without return_to_person, a successful errand leaves following paused on purpose:
        the robot stays at the place until the next errand with return_to_person.
+
+Searching (search true: following by camera, camera_follow.launch.py):
+    The camera only sees what is in front of it. When the errand is done, errand_runner
+    asks person_tracker to forget its target (~/reset_target), so the first person the
+    camera sees becomes the one to follow. Then it looks for them:
+      1. where they were when the errand began (a free spot near there, facing it),
+      2. then each room, nearest to that spot first (the room's place in the places file).
+    It turns once round on the spot at each (Nav2's spin behaviour), and stops as soon as
+    the camera has someone, while driving or turning. If no room turns them up, the errand
+    fails and following is turned back on: the follower turns on the spot looking for them.
 
 Parameters:
     world             places file config/places_<world>.yaml from this package (turtlebot4_house)
@@ -54,6 +67,11 @@ Parameters:
                       follower's own max_uncertainty_m, so it trusts what it is handed)
     person_timeout_s  give up coming back with no UWB estimate for this long (15 s)
     base_frame        the robot's base frame on the map (base_footprint)
+    person_topic      the person's position (/uwb/person_odom; the camera's is
+                      /person/target_odom)
+    uncertainty_topic its uncertainty (/uwb/person_uncertainty; '' for none: the camera)
+    search            look for the person after an errand (false; true for the camera)
+    tracker           person_tracker's node name, for ~/reset_target (person_tracker)
 """
 
 import math
@@ -64,7 +82,8 @@ import time
 from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PointStamped, PoseStamped
-from nav2_msgs.action import NavigateToPose
+from builtin_interfaces.msg import Duration
+from nav2_msgs.action import NavigateToPose, Spin
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 import rclpy
@@ -109,6 +128,10 @@ class ErrandRunner(Node):
         self.declare_parameter('person_timeout_s', 15.0)
         self.declare_parameter('base_frame', 'base_footprint')
         self.declare_parameter('handover_uncertainty_m', 0.4)
+        self.declare_parameter('person_topic', '/uwb/person_odom')
+        self.declare_parameter('uncertainty_topic', '/uwb/person_uncertainty')
+        self.declare_parameter('search', False)
+        self.declare_parameter('tracker', 'person_tracker')
         path =self.get_parameter('places_file').value or os.path.join(
             get_package_share_directory('people_follower'), 'config',
             f"places_{self.get_parameter('world').value}.yaml")
@@ -120,6 +143,8 @@ class ErrandRunner(Node):
         self.person_timeout_s = p('person_timeout_s')
         self.base_frame = p('base_frame')
         self.handover_uncertainty_m = p('handover_uncertainty_m')
+        self.search = p('search')
+        self.last_seen = None     # (x, y) on the map: where the person was as the errand began
 
         # Reentrant + a multi-threaded executor: an errand's execute callback waits on
         # Nav2 while other callbacks (Nav2's replies, UWB, new requests) keep running
@@ -133,11 +158,16 @@ class ErrandRunner(Node):
         self.tf = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf, self)
         self.person = None        # (PointStamped in odom, monotonic time received)
-        self.create_subscription(PointStamped, '/uwb/person_odom', self.on_person, 10,
+        self.create_subscription(PointStamped, p('person_topic'), self.on_person, 10,
                                  callback_group=group)
         self.uncertainty = None   # (m, monotonic time received): /uwb/person_uncertainty
-        self.create_subscription(Float64, '/uwb/person_uncertainty', self.on_uncertainty, 10,
-                                 callback_group=group)
+        if p('uncertainty_topic'):
+            self.create_subscription(Float64, p('uncertainty_topic'), self.on_uncertainty, 10,
+                                     callback_group=group)
+        # Searching (camera): Nav2's spin to look round, and the tracker's target reset
+        self.spin = ActionClient(self, Spin, 'spin', callback_group=group)
+        self.tracker_reset = self.create_client(Trigger, f"/{p('tracker')}/reset_target",
+                                                callback_group=group)
         self.map = None           # (occupied bool grid, resolution, origin x, origin y)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
@@ -269,12 +299,13 @@ class ErrandRunner(Node):
             return None
         return t.transform.translation.x, t.transform.translation.y
 
-    def person_xy(self):
-        """The person's latest UWB position on the map, or None if stale or not on the map."""
+    def person_xy(self, max_age_s=2.0):
+        """The person's latest position on the map, or None if older than max_age_s (None:
+        any age) or not on the map."""
         if self.person is None:
             return None
         msg, received = self.person
-        if time.monotonic() - received > 2.0:
+        if max_age_s is not None and time.monotonic() - received > max_age_s:
             return None
         try:
             t = self.tf.lookup_transform('map', msg.header.frame_id, rclpy.time.Time())
@@ -402,8 +433,99 @@ class ErrandRunner(Node):
                     GoalStatus.STATUS_CANCELED: 'Nav2 cancelled the goal'}.get(
                         nav_status, f'Nav2 ended with status {nav_status}')
 
+    # --- Searching (camera) ---------------------------------------------------------------
+
+    def search_spots(self, last_seen, robot):
+        """[(description, (x, y), yaw)] to look for the person from, in order: near where
+        they were last seen, then each room's place, nearest to there first."""
+        spots = []
+        start_room = None
+        if last_seen is not None:
+            start_room = self.places.room_at(*last_seen)
+            spot = self.approach_spot(last_seen, robot) or self.on_floor(last_seen)
+            if spot is not None:
+                yaw = math.atan2(last_seen[1] - spot[1], last_seen[0] - spot[0])
+                spots.append((f'where they were last seen ({start_room or "no room"})',
+                              spot, yaw))
+        rooms = [self.places.places[name] for name in self.places.names()
+                 if not self.places.places[name].is_object and name != start_room]
+        ref = last_seen or robot or (0.0, 0.0)
+        rooms.sort(key=lambda place: math.dist((place.x, place.y), ref))
+        spots += [(f'the {place.name.replace("_", " ")}', (place.x, place.y),
+                   math.radians(place.yaw_deg)) for place in rooms]
+        return spots
+
+    def look_around(self, goal_handle, seen):
+        """Turn once round on the spot (Nav2's spin), stopping as soon as seen().
+        Returns True if seen."""
+        if not self.spin.wait_for_server(timeout_sec=2.0):
+            self.status("Nav2's spin behaviour isn't running: can't look round", warn=True)
+            return seen()
+        sent = self.spin.send_goal_async(Spin.Goal(
+            target_yaw=2.0 * math.pi, time_allowance=Duration(sec=40)))
+        while not sent.done():
+            time.sleep(POLL_S)
+        spin_goal = sent.result()
+        if not spin_goal.accepted:
+            return seen()
+        done = spin_goal.get_result_async()
+        try:
+            while not done.done():
+                self.check(goal_handle)
+                if seen():
+                    spin_goal.cancel_goal_async()
+                    return True
+                time.sleep(POLL_S)
+        except Stop:
+            spin_goal.cancel_goal_async()
+            raise
+        return seen()
+
+    def search_for_person(self, goal_handle, feedback):
+        """Camera: find the person (see Searching in the module docstring). True once the
+        camera has them."""
+        # Forget the old target and any estimate of it: whoever the camera sees next is the
+        # person, wherever they have gone
+        if self.call(self.tracker_reset, Trigger.Request()) is None:
+            self.status("person_tracker isn't running: can't look for the person", warn=True)
+            return False
+        self.person = None
+        reset_at = time.monotonic() + 0.3   # anything sooner was sent before the reset
+
+        def seen():
+            return (self.person is not None and self.person[1] > reset_at
+                    and self.person_xy() is not None)
+
+        feedback.state, feedback.distance_remaining = 'searching', math.nan
+        goal_handle.publish_feedback(feedback)
+        spots = self.search_spots(self.last_seen, self.robot_xy())
+        for i, (what, (x, y), yaw) in enumerate(spots, 1):
+            self.check(goal_handle)
+            if seen():
+                return True
+            self.status(f'looking for the person: {what} ({i} of {len(spots)})')
+            outcome = self.drive(goal_handle, feedback, self.pose(x, y, yaw),
+                                 until=lambda: True if seen() else None)
+            if outcome == 'stopped early':
+                return True
+            if outcome != 'arrived':
+                self.status(f"couldn't get to {what} ({outcome}); looking from here", warn=True)
+            if self.look_around(goal_handle, seen):
+                return True
+        return False
+
     def go_back_to_person(self, goal_handle, feedback):
         """Drive to the person and hand over to the follower. Returns (success, message)."""
+        if self.search:
+            if not self.search_for_person(goal_handle, feedback):
+                following = self.resume_following()
+                return False, ("couldn't find the person in any room"
+                               + ('; following again, which keeps looking' if following
+                                  else ''))
+            person = self.person_xy()
+            if person is not None:
+                self.status(f'found the person at ({person[0]:.2f}, {person[1]:.2f}) '
+                            f'({self.places.room_at(*person) or "no room"})')
         feedback.state, feedback.distance_remaining = 'returning', math.nan
         goal_handle.publish_feedback(feedback)
         waited = time.monotonic()
@@ -413,8 +535,8 @@ class ErrandRunner(Node):
             if person is not None and robot is not None:
                 break
             if time.monotonic() - waited > self.person_timeout_s:
-                return False, ('no UWB estimate of the person (is uwb_localizer running?) '
-                               'or no localization')
+                return False, ('no estimate of the person (is uwb_localizer or '
+                               'person_tracker running?) or no localization')
             time.sleep(0.2)
 
         def target(person, robot):
@@ -521,6 +643,9 @@ class ErrandRunner(Node):
             return finish(False, f'not going to {place.name}: Nav2 (navigate_to_pose) '
                                  f'is not running. Start it with ./scripts/launch_errands.sh')
         try:
+            # Where the person was last seen as the robot leaves, however long ago (the
+            # camera may have lost them): where a camera search starts
+            self.last_seen = self.person_xy(max_age_s=None) or self.robot_xy()
             paused = self.set_following(False)
             self.status(f'going to {place.name} ({place.room}) at '
                         f'({place.x:.2f}, {place.y:.2f}), facing {place.yaw_deg:g} deg'

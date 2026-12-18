@@ -9,6 +9,8 @@
 #
 #   ./scripts/demo_uwb_house.sh                      # TIAGo
 #   ./scripts/demo_uwb_house.sh robot:=turtlebot4
+#   ./scripts/demo_uwb_house.sh follow:=camera      # follow by camera instead of UWB
+#                                          (the same as demo_camera_*.sh)
 #
 # Opens Gazebo. The person stands still for the first few seconds while the localizer
 # calibrates the anchors, then starts walking. Runs until Ctrl+C, which stops

@@ -52,3 +52,14 @@ routines:
       - {ask: kitchen}
       - {wait: 3}
       - {go: bedroom, stay: 60}
+
+  # The end of the house errand demo (scripts/demo_house_errand.sh): the robot has followed
+  # the person round every room (the human_waypoints_house.yaml lap) back to the living
+  # room. The person sends it to the kitchen and walks off to the bedroom to wait, so the
+  # robot has to find them after its errand
+  house_errand:
+    steps:
+      - {wait: 3}
+      - {ask: kitchen}
+      - {wait: 3}
+      - {go: bedroom, stay: 600}

@@ -3,8 +3,9 @@
 Publishes /keepout_filter_mask, the mask Nav2's KeepoutFilter reads in both costmaps
 (tiago.launch.py points it there with costmap_filter_info_server). The mask is the map's
 static keepout mask (maps/<map>_keepout.yaml: what the base lidar can't see, such as table
-tops), if there is one, with the person's personal space added where UWB puts them
-(/uwb/person_odom):
+tops), if there is one, with the person's personal space added where UWB or the camera
+puts them (person_topics: /uwb/person_odom and /person/target_odom, whichever spoke last;
+a demo runs one or the other):
 
   - A no-go core. No part of the robot comes within person_space_m of the person's
     centre, so its centre stays person_space_m + robot_radius away (lethal). Without it,
@@ -92,6 +93,7 @@ class PersonKeepout(Node):
         p('robot_gap_m', 0.1)         # the core stays this far short of the robot's centre
         p('update_m', 0.1)            # republish when the circle changes by this much
         p('base_frame', 'base_footprint')
+        p('person_topics', ['/uwb/person_odom', '/person/target_odom'])
         get = lambda name: self.get_parameter(name).value  # noqa: E731
         self.core_m = get('person_space_m') + get('robot_radius')
         self.ring_m = get('comfort_m')
@@ -115,7 +117,8 @@ class PersonKeepout(Node):
         self.tf_listener = tf2_ros.TransformListener(self.tf, self)
         self.person = None            # (PointStamped, monotonic time received)
         self.uncertainty = None       # (m, monotonic time received)
-        self.create_subscription(PointStamped, '/uwb/person_odom', self.on_person, 10)
+        for topic in get('person_topics'):
+            self.create_subscription(PointStamped, topic, self.on_person, 10)
         self.create_subscription(Float64, '/uwb/person_uncertainty', self.on_uncertainty, 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
