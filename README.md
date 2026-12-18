@@ -1,103 +1,113 @@
-# CS485 Project: People-Following Robot
+# CS485: Exploration of Robotics in Elderly Care, a UWB Person-Following Robot
 
-A simulated robot that follows a person using UWB (ultra-wideband) ranging, with
-ROS 2 Jazzy, Gazebo Harmonic and RViz2. The robot is PAL's TIAGo by default, or the
-TurtleBot 4 with `robot:=turtlebot4` on any launch, demo or mapping script.
+**Demo video:** [Google Drive](https://drive.google.com/file/d/1aeGl3SmRGy0ULm8bHdfKbTnrqQUOp0Ii/view?resourcekey)
 
-TIAGo is the Gazebo Harmonic port from the
-[EasyNav playgrounds](https://github.com/EasyNavigation/easynav_playgrounds)
-(`easynav_playground_tiago_description` / `_worlds`; EasyNav itself isn't used). PAL's
-own TIAGo simulation only supports ROS 2 Humble with Gazebo Classic.
+A simulated TIAGo robot (ROS 2 Jazzy, Gazebo Harmonic) that follows an older adult
+around a five-room house using ultra-wideband (UWB) ranging: four anchors on the robot,
+one tag on the person. It also names the room it is in from camera detections, and runs
+errands (drives to a named room or object with Nav2, then returns to the person).
+**Research question:** can a lightweight UWB follower keep track of the right person in
+a home more reliably than an RGB camera follower (YOLO26n + ByteTrack), especially when
+a second person is present? We compare both in simulation on the same 54 m house lap.
+
+## System diagram
+
+![System diagram](docs/system_diagram.png)
+
+The UWB follower (blue) and the RGB baseline (orange, dashed) drive the same follower
+node; the baseline's commands also pass through a safety guard. Room context (green) and
+errands with Nav2 (purple) run alongside. This is Fig. 1 in the paper.
 
 ## Requirements
 
-- Ubuntu 24.04 with [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html) (desktop install)
-- An internet connection for setup and the first launch of some worlds (models download from Gazebo Fuel)
-- A GPU is recommended for Gazebo's rendering and simulated LiDAR
+- Ubuntu 24.04, **ROS 2 Jazzy** (desktop install), **Gazebo Harmonic**
+- Extra ROS packages (step 1 below; `build.sh` installs the rest with rosdep):
+  `turtlebot4_simulator`, `turtlebot4_desktop`, `teleop_twist_keyboard`,
+  `easynav_playground_tiago_worlds` (TIAGo's model), Nav2, slam_toolbox
+- For the camera baseline and room context: a Python environment with Ultralytics and
+  PyTorch, about 3 GB (step 4)
+- Internet for setup (Gazebo Fuel models); a GPU is recommended
 
-## Setup (once per machine)
+TIAGo is the Gazebo Harmonic port from the
+[EasyNav playgrounds](https://github.com/EasyNavigation/easynav_playgrounds); PAL's own
+TIAGo simulation only supports ROS 2 Humble with Gazebo Classic.
 
-1. Install the TurtleBot 4 simulator (also needed for TIAGo runs, which share its tools):
-
-   ```bash
-   sudo apt install ros-jazzy-turtlebot4-simulator ros-jazzy-turtlebot4-desktop \
-       ros-jazzy-teleop-twist-keyboard
-   ```
-
-2. Get the code:
-
-   ```bash
-   git clone https://github.com/notBjorn/CS485-Project-People-Following-Robot.git CS485-Project
-   cd CS485-Project
-   ```
-
-3. Build the workspace. This also installs any missing ROS dependencies (including
-   TIAGo's model, Nav2 and slam_toolbox) and builds the UWB Gazebo plugin
-   (`src/uwb_gazebo_plugin`):
-
-   ```bash
-   ./scripts/build.sh
-   ```
-
-   If it ends with a warning that TIAGo's model is not installed, run
-   `sudo apt install ros-jazzy-easynav-playground-tiago-worlds`, or build it from
-   source with `./scripts/fetch_tiago_source.sh`.
-
-4. Check it works: this should open Gazebo with TIAGo and RViz.
-
-   ```bash
-   ./scripts/launch_sim.sh                       # robot:=turtlebot4 for the TurtleBot 4
-   ```
-
-Rebuild with `./scripts/build.sh` after pulling changes that add files. Edits to
-existing Python files apply without rebuilding.
-
-## TIAGo and the TurtleBot 4
-
-Both robots carry UWB anchors 1-4 and look the same to the rest of the project:
-drive on `/cmd_vel` (TwistStamped), odometry on `/odom`, laser on `/scan`. On TIAGo,
-`tiago_base_relay` connects those to its `mobile_base_controller`. The differences:
-
-| | TIAGo | TurtleBot 4 |
-|---|---|---|
-| Camera | `/head_front_camera/rgb/image_raw` | `/oakd/rgb/preview/image_raw` |
-| UWB anchors | base, 0.30 m apart (`urdf/tiago_uwb.urdf.xacro`) | top plate, 0.17 m apart |
-| Follow distance (`launch_follow.sh`) | 0.88 m centre to person: edge stops 2 ft (0.61 m) away; slows within 6 ft | 0.79 m: same 2 ft / 6 ft |
-| Top following speed (`max_linear`) | 1.0 m/s (the base's limit) | 0.3 m/s |
-| Dock | none: nothing to undock | starts docked; scripts undock it |
-| SLAM / Nav2 config | stock Jazzy + `config/tiago/*_overrides.yaml` | TurtleBot 4's own |
-
-`launch_follow.sh`, `auto_map.sh`, `make_map.sh` and `nav_automation_node` check which
-robot is running. See `How-To-Run/Master_Script_List.md` for every script.
-
-## Network
-
-The scripts set `ROS_DOMAIN_ID` to 30 (see `scripts/env.sh`), and ROS 2 discovery
-reaches your local network. On a shared network, give each person their own ID before
-launching, so your simulations don't see each other:
+## Build and run
 
 ```bash
-export ROS_DOMAIN_ID=<0-101>
-```
+# 1. ROS packages
+sudo apt install ros-jazzy-turtlebot4-simulator ros-jazzy-turtlebot4-desktop \
+    ros-jazzy-teleop-twist-keyboard ros-jazzy-easynav-playground-tiago-worlds python3.12-venv
 
-## Object detection (YOLO)
+# 2. Code
+git clone https://github.com/notBjorn/CS485-Project-People-Following-Robot.git CS485-Project
+cd CS485-Project
 
-`object_detection` runs a YOLO26n model fine-tuned on household objects
-(`src/people_follower/models/homeobjects_pilot_best.pt`) on the robot's camera. Set
-it up once (a Python environment with Ultralytics and PyTorch, about 3 GB):
-
-```bash
-sudo apt install python3.12-venv
-./scripts/setup_yolo.sh
+# 3. Build (runs rosdep install, then colcon build)
 ./scripts/build.sh
+#    or by hand:
+#    source /opt/ros/jazzy/setup.bash
+#    rosdep install --from-paths src --ignore-src -y
+#    colcon build --symlink-install && source install/setup.bash
+
+# 4. YOLO environment (camera baseline and room context only)
+./scripts/setup_yolo.sh yolo26n.pt
 ```
 
-Then, with the sim running:
+If `build.sh` ends with a warning that TIAGo's model is not installed, build it from
+source with `./scripts/fetch_tiago_source.sh`.
+
+**Run the UWB follower.** One command opens Gazebo; the person stands still for a few
+seconds while the anchors calibrate, then walks the house lap and the robot follows.
+Ctrl+C stops everything.
 
 ```bash
-./scripts/launch_object_detection.sh               # picks TIAGo's or the TurtleBot 4's camera
-ros2 run rqt_image_view rqt_image_view /object_detection/annotated_image
+./scripts/demo_uwb_house.sh
 ```
 
-Boxes go to `/object_detection/detections` (vision_msgs/Detection2DArray). Extra
-args pass through, e.g. `confidence:=0.3`.
+Other demos:
+
+```bash
+./scripts/demo_house_errand.sh     # follow, then an errand to the kitchen and back to the person
+```
+
+```bash
+# RGB camera follower (the baseline), in three terminals:
+./scripts/launch_sim.sh world:=turtlebot4_house x:=0 y:=-1.2 yaw:=1.5708
+./scripts/launch_camera_follow.sh
+./scripts/launch_human_waypoints.sh house
+```
+
+Add `robot:=turtlebot4` to any launch or demo to use the TurtleBot 4 instead of TIAGo
+(see [docs/robots.md](docs/robots.md)). Every script is listed in
+[How-To-Run/Master_Script_List.md](How-To-Run/Master_Script_List.md).
+
+## How to run the evaluation
+
+Results go to `results/`. The summary scripts use the YOLO environment's Python.
+
+| Test (paper section) | Run | Summarise |
+|---|---|---|
+| RGB baseline (IV-A, Table II, Fig. 2) | `./scripts/rgb_baseline.sh` | `.venv-yolo/bin/python3 scripts/analyze_baseline.py` |
+| Team test, UWB vs. RGB (IV-C, Table V, Fig. 4) | `FOLLOW=uwb ./scripts/rgb_baseline.sh` | `.venv-yolo/bin/python3 scripts/analyze_team.py` |
+| Room context in Worlds 1-3 (IV-B, Table III, Fig. 3) | `./scripts/room_eval.sh` | `.venv-yolo/bin/python3 scripts/analyze_rooms.py` |
+| Real-photo benchmark (IV-B, Table IV) | [command] | [command] |
+| Costmap for errands (IV-D, Fig. 5) | [command] | [command] |
+
+`rgb_baseline.sh` and `room_eval.sh` run 10 runs per condition or world; add a number
+for a quick pilot, e.g. `./scripts/rgb_baseline.sh 1`.
+
+## Team
+
+| Member | Built | Main files |
+|---|---|---|
+| Julian Contreras | Integration and testing; UWB localiser and follower tuning, collision avoidance; UWB vs. RGB team test | `src/people_follower/people_follower/uwb_localizer.py`, `uwb_follower.py`; `scripts/rgb_baseline.sh`, `scripts/analyze_team.py` |
+| Rishav Sharma | Simulated person, errands with Nav2, SLAM house map, keepout mask and personal-space circle; repository and setup | `human_waypoints.py`, `errand_runner.py`, `person_keepout.py`; `src/people_follower/maps/`; `scripts/build.sh` |
+| Madalynn Hein | The three Gazebo worlds; room context evaluation | `src/people_follower/worlds/world1_empty.sdf`, `world2_furnished.sdf`, `world3_kitchen.sdf`; [files] |
+| Jefferson Pinargote | Room context node, YOLO26n detection and rule scoring; real-photo benchmark | `room_context_node.py`, `object_detection_node.py`; `notebooks/object_detection/`; [files] |
+
+## More
+
+- [TIAGo and the TurtleBot 4](docs/robots.md)
+- [Network and ROS_DOMAIN_ID](docs/network.md)
+- [Object detection (YOLO) on its own](docs/object_detection.md)
